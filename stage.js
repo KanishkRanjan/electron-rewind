@@ -13,10 +13,11 @@ const palettes = [
   ["#45204e", "#ffd28d", "#815190", "#ef8e99", "#ffd089"],
 ];
 
-function sizeCanvas(canvas) {
-  const scale = Math.min(devicePixelRatio, 1.6);
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
+// An export supplies a fixed logical viewport, independent of the browser window.
+function sizeCanvas(canvas, view) {
+  const scale = view?.scale ?? Math.min(devicePixelRatio, 1.6);
+  const width = view?.width ?? canvas.clientWidth;
+  const height = view?.height ?? canvas.clientHeight;
   if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
@@ -26,7 +27,7 @@ function sizeCanvas(canvas) {
   return ctx;
 }
 
-function storyStage(canvas, visual, copy) {
+function storyStage(canvas, visual, copy, view) {
   const artboard = document.createElement("canvas");
   artboard.width = artboard.height = 627;
   const print = illustrationPlayer(art, chapterArt, artboard);
@@ -40,7 +41,8 @@ function storyStage(canvas, visual, copy) {
     dust.data[i + 3] = Math.random() * 19;
   }
   texture.putImageData(dust, 0, 0);
-  canvas.parentElement.style.setProperty("--grain", "url(" + grain.toDataURL() + ")");
+  const texturePattern = view && canvas.getContext("2d").createPattern(grain, "repeat");
+  if (!view) canvas.parentElement.style.setProperty("--grain", "url(" + grain.toDataURL() + ")");
   const clamp = value => Math.min(1, Math.max(0, value));
   const smooth = value => clamp(value) ** 2 * (3 - 2 * clamp(value));
   let ctx, w, h, cx, cy, size, time, palette, portrait;
@@ -81,13 +83,13 @@ function storyStage(canvas, visual, copy) {
     // Keep the navigation on the light foreground band at every phase.
     const footer = Math.max(h <= 550 ? 53 : 64, h * .118);
     // Allow extra lines in a PR caption without sending the waves over the text.
-    const clearance = Math.max(0, h - footer - copy.getBoundingClientRect().bottom + h * .015);
+    const clearance = Math.max(0, h - footer - (view?.copyBottom ?? copy.getBoundingClientRect().bottom) + h * .015);
     const rise = x => portrait ? 0 : smooth((x / w - .43) * 6);
     const depth = Math.min(h * (portrait ? .032 : .076), 115);
     if (index === 0) {
       // Two banks of rolling smoke, tallest directly under the engine.
       for (let layer = 0; layer < 2; layer++) {
-        const step = Math.min(w / 10, h * .115);
+        const step = Math.max(1, Math.min(w / 10, h * .115));
         ctx.fillStyle = layer ? "#e84480" : "#ac2a62";
         ctx.beginPath();
         for (let i = -1; i * step < w + step; i++) {
@@ -270,11 +272,11 @@ function storyStage(canvas, visual, copy) {
   }
 
   return (index, milliseconds, still) => {
-    ctx = sizeCanvas(canvas);
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    portrait = matchMedia("(max-aspect-ratio: 9/10), (max-width:700px) and (orientation:portrait)").matches;
-    const bounds = visual.getBoundingClientRect();
+    ctx = sizeCanvas(canvas, view);
+    w = view?.width ?? canvas.clientWidth;
+    h = view?.height ?? canvas.clientHeight;
+    portrait = view ? true : matchMedia("(max-aspect-ratio: 9/10), (max-width:700px) and (orientation:portrait)").matches;
+    const bounds = view?.visual ?? visual.getBoundingClientRect();
     cx = bounds.left + bounds.width / 2;
     cy = bounds.top + bounds.height / 2;
     size = bounds.width;
@@ -293,15 +295,22 @@ function storyStage(canvas, visual, copy) {
       waves(index);
       if (image && index !== 0) orbit(image, index);
     }
+    if (texturePattern) {
+      ctx.save();
+      ctx.resetTransform();
+      ctx.fillStyle = texturePattern;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
   };
 }
 
 // Sweep the old scene away in layers. Only change the text once it is fully covered.
-function drawTide(canvas, palette, progress, backwards) {
-  const ctx = sizeCanvas(canvas);
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  ctx.clearRect(0,0,w,h);
+function drawTide(canvas, palette, progress, backwards, view) {
+  const ctx = sizeCanvas(canvas, view);
+  const w = view?.width ?? canvas.clientWidth;
+  const h = view?.height ?? canvas.clientHeight;
+  if (!view) ctx.clearRect(0,0,w,h);
   ctx.save();
   if (backwards) {
     ctx.translate(w,h);

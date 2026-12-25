@@ -174,8 +174,7 @@ button, a { touch-action: manipulation }
 .sizes input:hover + span { border-color:var(--paper) }
 .sizes input:focus-visible + span { outline:2px solid var(--paper); outline-offset:3px }
 .actions { margin-top:20px; gap:12px }
-.actions .button { min-height:52px; border-radius:3px; font-size:16px; flex:1; padding:12px }
-.actions .primary { flex:1.6 }
+.actions .button { min-height:52px; border-radius:3px; font-size:16px; flex:1 1 auto; padding:12px }
 .actions .outline:hover { border-color:var(--gold); color:var(--gold) }
 #line-summary { margin-top:48px; border-top:1px solid var(--line); padding-top:32px }
 #line-summary h3 { font-size:34px }
@@ -287,7 +286,6 @@ button, a { touch-action: manipulation }
 #story[data-page="3"] #copy-block { padding:clamp(12px,7dvh,96px) 0 0; margin:auto; max-width:68vw }
 #story[data-page="3"] #headline { font-size:clamp(52px,min(10vw,15dvh),216px); margin:1.8dvh 0 2.5dvh }
 #story[data-page="3"] #caption { margin:auto; max-width:40ch; text-wrap:balance }
-#story[data-page="3"] #position { visibility:hidden }
 #story[data-page="3"] #moment { visibility:hidden }
 #story[data-page="3"] :is(#prev,#next) { padding:0 1.35em; border:1px solid var(--paper); background:var(--night); color:var(--paper) }
 #story[data-page="3"] :is(#prev,#next):hover { background:#521b44 }
@@ -331,4 +329,40 @@ button, a { touch-action: manipulation }
   #crew li { padding:2px 0 }
   #copy-block, #story[data-page="3"] #copy-block { padding:6px 0 }
   #visual { width:min(100%,50dvh) }
+}
+
+/* The film preview uses the exact canvas that feeds the encoder. */
+#copy, #final-video { font-size:14px; font-weight:650; color:var(--gold); white-space:nowrap }
+#copy { padding:10px 3px }
+#copy:hover { text-decoration:underline }
+#final-video { background:var(--night); border:1px solid var(--gold); border-radius:40px; padding:0 1.35em; margin-left:auto }
+#movie { width:min(780px,94vw); color:var(--paper); text-align:left; background:#291027; border:1px solid #815376 }
+#movie[open] { display:grid; grid-template-columns:42% 1fr; align-items:center }
+#movie-close { position:absolute; z-index:1; right:6px; top:6px; font-size:28px; width:44px; height:44px; background:#291027 }
+.filmstrip { background:#170916; min-height:100%; display:grid; grid-template-columns:minmax(0,1fr); align-items:center; padding:24px 20px; position:relative }
+.filmstrip::after { content:""; position:absolute; inset:0 5px; pointer-events:none; background:repeating-linear-gradient(#a17293 0 8px,transparent 8px 21px) left center / 7px 100% no-repeat, repeating-linear-gradient(#a17293 0 8px,transparent 8px 21px) right center / 7px 100% no-repeat }
+.filmstrip :is(video,canvas) { width:100%; max-height:68dvh; object-fit:contain }
+.movie-options { padding:44px clamp(20px,4vw,48px) }
+.movie-options h2 { font:italic 54px/1 Georgia,serif; letter-spacing:-.06em }
+#movie-details { margin-top:12px; overflow-wrap:anywhere }
+#movie-format { margin:24px 0 0; min-width:0 }
+#movie-format legend { color:var(--paper); font-weight:600 }
+#movie-format span { font-size:14px }
+#movie-format:disabled { opacity:.65 }
+#movie-progress { width:100%; height:8px; margin-top:20px; accent-color:var(--gold) }
+#movie-status { margin:18px 0; font-size:14px; color:var(--muted) }
+.movie-options .button { width:100%; font-size:16px }
+#save-movie:not([hidden]) { display:block; text-align:center; text-decoration:none }
+#send-movie { margin-top:10px }
+@media(max-width:670px) {
+  #movie[open] { display:block }
+  .filmstrip { min-height:0; padding-block:12px }
+  .filmstrip :is(video,canvas) { height:35dvh }
+  .movie-options { padding:20px }
+  .movie-options h2 { font-size:36px }
+  #movie-format, #movie-status { margin:12px 0 }
+  #movie-details { font-size:14px; margin-top:6px }
+  #copy { flex-basis:100% }
+  #story[data-page="3"] .story-bottom { gap:5px }
+  #story[data-page="3"] :is(#prev,#next,#final-video) { padding:0 .8em; font-size:12px }
 }

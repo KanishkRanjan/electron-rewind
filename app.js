@@ -439,6 +439,7 @@ function restore() {
   cover = choice < 0 ? 3 : choice;
   const size = params.get("format") === "story" ? "story" : "feed";
   document.querySelector('input[name="format"][value="' + size + '"]').checked = true;
+  if ($("movie").open) $("movie").close();
   if (story.open) story.close();
   if ($("preview").open) $("preview").close();
   if (user) {
@@ -674,6 +675,7 @@ function makeScenes(author) {
 let slides, current, elapsed, frame, lastTime, paused, personal;
 const duration = 5200;
 const introDuration = 1650;
+const waveDuration = 720;
 const bars = document.querySelector(".progress");
 const drawStage = storyStage($("sky-stage"), $("visual"), $("copy-block"));
 const tide = $("tide");
@@ -708,7 +710,7 @@ function goTo(index) {
 function sweepScene(now) {
   if (!transition || !story.open) return;
   const {index, start, backwards} = transition;
-  const progress = (now - start) / 720;
+  const progress = (now - start) / waveDuration;
   if (progress >= .5 && current !== index) showSlide(index);
   if (progress >= 1) return stopTide();
   drawTide(tide, palettes[slides[index].artIndex], progress, backwards);
@@ -764,6 +766,8 @@ function showSlide(index, opening = false) {
   $("moment").textContent = personal ? "@" + selected.login : "Electron 2026";
   $("position").textContent = (index + 1) + " / " + slides.length;
   $("prev").disabled = index === 0;
+  $("final-video").hidden = !final || !personal;
+  $("position").hidden = final;
   $("next").textContent = final ? (personal ? "Make my card →" : "Explore recap →") : "Next →";
   $("skip").textContent = final ? "Replay ↻" : personal ? "Skip to card ↗" : "Skip to recap ↗";
   updatePauseButton();

@@ -8,10 +8,10 @@ const skyStars = Array.from({ length: 210 }, (_, i) => ({
   color: ["#fff1cf", "#ef99b3", "#cbb5ff", "#ffcb83"][i % 4],
 }));
 
-function telescopeIntro(canvas, print, progress) {
-  const width = innerWidth;
-  const height = innerHeight;
-  const density = Math.min(2, devicePixelRatio);
+function telescopeIntro(canvas, print, progress, view) {
+  const width = view?.width ?? innerWidth;
+  const height = view?.height ?? innerHeight;
+  const density = view?.scale ?? Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.round(width * density) || canvas.height !== Math.round(height * density)) {
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
@@ -23,13 +23,13 @@ function telescopeIntro(canvas, print, progress) {
   };
   const focus = ease(progress / .55);
   const reveal = ease((progress - .65) / .35);
-  const target = print.getBoundingClientRect();
+  const target = view?.visual ?? print.getBoundingClientRect();
   const radius = Math.min(width * .36, height * .25, 218);
   const lens = radius * (.44 + .56 * focus) + reveal ** 2 * Math.hypot(width, height);
   const x = width / 2 + (target.left + target.width / 2 - width / 2) * focus;
   const y = height / 2 + (target.top + target.height / 2 - height / 2) * focus;
   ctx.setTransform(density, 0, 0, density, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+  if (!view) ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = "#1c0b22";

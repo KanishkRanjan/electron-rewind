@@ -15,3 +15,11 @@ You can set GITHUB_TOKEN to use the authenticated API rate limit. The script gat
 Merge ranks exclude bot authors and share places for ties. Review totals count individual pre-merge submissions, while teammate rankings count distinct PRs. Maintainer labels use Electron working group membership at refresh time.
 
 The landing page uses art.js. The contributor story has nine animated illustrations. stage.js composes motion.js artwork with viewport-sized skies, live waves, chapter transitions and the lunar finale. The story and the downloadable posters have separate layouts. The leaderboard ranks human contributors by merges or reviews given. Contributors who only reviewed PRs have a shorter story and a card based on their review activity. Their monthly chart groups distinct reviewed PRs by merge date. The community story uses the original four. The artwork in scenes.js and chapters.js also supplies eight covers for the PNG editor. Barlow Condensed ExtraBold is bundled under the SIL Open Font License in Barlow-OFL.txt. The story supports pause, replay, arrow keys and Escape. Reduced motion starts playback paused. The final scene stays open until you choose an action. Copy link includes the selected cover and image format.
+
+## Video export
+
+Choose **Save video** in the card editor or the personal finale. Pick Story (1080 × 1920) or Feed (1080 × 1350), then **Create video**. Preview the result, download it, or use the device share sheet when available. Closing the window discards the temporary video. The PNG settings are independent.
+
+Video rendering runs locally on HTTPS or localhost. The encoder uses WebCodecs at 30 fps, preferring H.264 in MP4 and falling back to VP9 in WebM. If neither encoder is available the site explains how to try another browser. The silent timeline includes the telescope intro, each contributor chapter, the wave transitions and 6.4 seconds of the looping finale. It excludes playback controls.
+
+The video dialog loads the unmodified browser bundle from [Mediabunny 1.66.8](https://www.npmjs.com/package/mediabunny/v/1.66.8) on demand. Its [source is included in the upstream release](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) under [MPL 2.0](Mediabunny-LICENSE.txt). The bundled file is dist/bundles/mediabunny.min.cjs renamed to mediabunny-1.66.8.min.js. There is no build step.

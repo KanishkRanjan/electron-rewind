@@ -18,8 +18,10 @@ The landing page uses art.js. The contributor story has nine animated illustrati
 
 ## Video export
 
-Choose **Save video** in the card editor or the personal finale. Pick Story (1080 × 1920) or Feed (1080 × 1350), then **Create video**. Preview the result, download it, or use the device share sheet when available. Closing the window discards the temporary video. The PNG settings are independent.
+Choose **Save video** in the card editor or the personal finale. Pick Story (1080 × 1920) or Feed (1080 × 1350), select or clear **Include music and sound effects**, then choose **Create video**. The speaker button remembers your playback preference and sets the initial export choice. Preview the result, download it, or use the device share sheet when available. Closing the window discards the temporary video. The PNG settings are independent.
 
-Video rendering runs locally on HTTPS or localhost. The encoder uses WebCodecs at 30 fps, preferring H.264 in MP4 and falling back to VP9 in WebM. If neither encoder is available the site explains how to try another browser. The silent timeline includes the telescope intro, each contributor chapter, the wave transitions and 6.4 seconds of the looping finale. It excludes playback controls.
+Video rendering runs locally on HTTPS or localhost. The encoder uses WebCodecs at 30 fps, preferring H.264 in MP4 and falling back to VP9 in WebM. If neither encoder is available the site explains how to try another browser. Stereo exports use AAC in MP4 or Opus in WebM. Silent exports omit the audio track. The timeline includes the telescope intro, each contributor chapter, the wave transitions and 6.4 seconds of the looping finale. It excludes playback controls.
 
 The video dialog loads the unmodified browser bundle from [Mediabunny 1.66.8](https://www.npmjs.com/package/mediabunny/v/1.66.8) on demand. Its [source is included in the upstream release](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) under [MPL 2.0](Mediabunny-LICENSE.txt). The bundled file is dist/bundles/mediabunny.min.cjs renamed to mediabunny-1.66.8.min.js. There is no build step.
+
+The original retro score and effects were created with Sound. The on-demand audio-data.js file contains compressed music, launch, wave and firework audio. sound.js schedules the cues for playback and mixes the same timeline locally for video export.

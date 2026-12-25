@@ -16,6 +16,7 @@
   <script defer src="motion.js"></script>
   <script defer src="stage.js"></script>
   <script defer src="poster.js"></script>
+  <script defer src="sound.js"></script>
   <script defer src="app.js"></script>
   <script defer src="video.js"></script>
 </head>
@@ -54,6 +55,13 @@
       <div class="progress" aria-hidden="true"></div>
       <div class="transport story-top">
         <p id="moment"></p>
+        <button id="sound" aria-label="Mute sound">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-linejoin="round"/>
+            <path class="audible" d="M15 9q3 3 0 6m3-9q6 6 0 12"/>
+            <path class="muted" d="m16 10 5 5m0-5-5 5"/>
+          </svg>
+        </button>
         <button id="pause">Pause</button>
         <button id="skip">Skip to card ↗</button>
       </div>
@@ -88,6 +96,7 @@
           <label><input type="radio" name="ratio" value="feed"><span>Feed · 4:5</span></label>
         </fieldset>
         <p id="movie-meta" class="hint"></p>
+        <label class="audio-option"><input type="checkbox" id="movie-audio" checked> Include music and sound effects</label>
         <progress id="movie-progress" max="100" aria-label="Rendering video" hidden></progress>
         <p id="movie-status" role="status"></p>
         <button id="render" class="button primary">Create video</button>

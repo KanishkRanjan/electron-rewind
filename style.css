@@ -366,3 +366,15 @@ button, a { touch-action: manipulation }
   #story[data-page="3"] .story-bottom { gap:5px }
   #story[data-page="3"] :is(#prev,#next,#final-video) { padding:0 .8em; font-size:12px }
 }
+
+#sound { display:grid; place-items:center; width:44px; flex-shrink:0; margin-inline:-8px }
+#sound:hover { color:var(--accent) }
+#sound[data-muted=true] .audible, #sound[data-muted=false] .muted { display:none }
+.audio-option { display:flex; align-items:center; gap:10px; margin-top:14px; font-size:15px; font-weight:600; cursor:pointer }
+.audio-option input { width:18px; height:18px; margin:0; flex-shrink:0 }
+@media(max-width:420px) {
+  .story-top { gap:8px }
+  #moment::before { display:none }
+  #moment { font-size:12px }
+  .audio-option { font-size:14px }
+}

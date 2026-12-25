@@ -1,5 +1,8 @@
 "use strict";
 
+const firstBurst = .9;
+const burstInterval = .88;
+
 // Each palette runs from the sky through the three moving bands at the horizon.
 const palettes = [
   ["#390d32", "#ffb1c4", "#b93472", "#f95788", "#ffb4b0"],
@@ -227,7 +230,7 @@ function storyStage(canvas, visual, copy, view) {
   function celebration() {
     const colors = ["#ffd582", "#ff82ae", "#d3adff", "#ff9f73"];
     for (let i = 0; i < 8; i++) {
-      const ageSeconds = time + .55 - i * .88;
+      const ageSeconds = time + 1.45 - firstBurst - i * burstInterval;
       if (ageSeconds < 0) continue;
       const phase = ageSeconds % 8;
       const side = i % 2 ? 1 : -1;

@@ -12,8 +12,7 @@
   const formats = $("movie-format");
   const fps = 30;
   const bitrate = 6_000_000;
-  const chapterTime = duration + waveDuration / 2;
-  const finaleTime = 6400;
+  const audioOption = $("movie-audio");
   let library, job, film, file, resume;
 
   // Use the same illustrated stage at a fixed size. Controls and browser UI never
@@ -136,25 +135,43 @@
     return library;
   }
 
-  async function encode(movie, signal) {
+  async function encode(movie, signal, withAudio) {
     const {Output, BufferTarget, CanvasSource, Mp4OutputFormat, WebMOutputFormat, canEncodeVideo} = movie.lib;
     const options = {width:canvas.width, height:canvas.height, bitrate, frameRate:fps};
-    const mp4 = await canEncodeVideo("avc", options);
+    const audioOptions = {numberOfChannels:2, sampleRate:48000, bitrate:160000};
+    const supportsAudio = codec => !withAudio || movie.lib.canEncodeAudio(codec, audioOptions);
+    const mp4 = await canEncodeVideo("avc", options) && await supportsAudio("aac");
     const codec = mp4 ? "avc" : "vp9";
-    if (!mp4 && !await canEncodeVideo(codec, options)) {
+    if (!mp4 && !(await canEncodeVideo(codec, options) && await supportsAudio("opus"))) {
       throw new DOMException("No compatible video encoder", "NotSupportedError");
     }
     signal.throwIfAborted();
+    let mix, audio;
+    if (withAudio) {
+      status.textContent = "Mixing music and effects…";
+      mix = await soundtrack.render(movie.count, movie.frames / fps);
+      signal.throwIfAborted();
+      audio = new movie.lib.AudioBufferSource({codec:mp4 ? "aac" : "opus", bitrate:audioOptions.bitrate});
+    }
     const ext = mp4 ? "mp4" : "webm";
     const target = new BufferTarget();
     const output = new Output({target, format:mp4 ? new Mp4OutputFormat({fastStart:"in-memory"}) : new WebMOutputFormat()});
     const source = new CanvasSource(canvas, {codec, bitrate, keyFrameInterval:2});
     output.addVideoTrack(source, {frameRate:fps});
+    if (audio) output.addAudioTrack(audio);
     let updated = -1;
     try {
       await output.start();
       for (let frame = 0; frame < movie.frames; frame++) {
         signal.throwIfAborted();
+        // Interleave half-second blocks to keep both encoders moving together.
+        if (audio && frame % 15 === 0) {
+          const start = frame * mix.sampleRate / fps;
+          const length = Math.min(mix.length - start, mix.sampleRate / 2);
+          const block = new AudioBuffer({length, sampleRate:mix.sampleRate, numberOfChannels:2});
+          for (let ch = 0; ch < 2; ch++) mix.copyFromChannel(block.getChannelData(ch), ch, start);
+          await audio.add(block);
+        }
         movie.paint(frame * 1000 / fps);
         await source.add(frame / fps, 1 / fps);
         signal.throwIfAborted();
@@ -166,7 +183,7 @@
         }
       }
       await output.finalize();
-      return new File([target.buffer], "electron-rewind-2026-" + movie.login + "-" + movie.ratio + "." + ext,
+      return new File([target.buffer], "electron-rewind-2026-" + movie.login + "-" + movie.ratio + (withAudio ? "-sound." : "-silent.") + ext,
         {type:"video/" + ext});
     } finally {
       if (output.state !== "finalized") await output.cancel();
@@ -183,7 +200,7 @@
     if (save.href) URL.revokeObjectURL(save.href);
     save.removeAttribute("href");
     save.hidden = share.hidden = player.hidden = meter.hidden = true;
-    button.hidden = canvas.hidden = formats.disabled = false;
+    button.hidden = canvas.hidden = audioOption.disabled = formats.disabled = false;
     button.disabled = true;
   }
 
@@ -201,7 +218,7 @@
       if (controller.signal.aborted) return;
       film = {...makeFilm(author, ratio), lib};
       film.paint(introDuration + 2350);
-      $("movie-details").textContent = film.count + " chapters · " + Math.round(film.frames / fps) + " seconds · Silent";
+      $("movie-details").textContent = film.count + " chapters · " + Math.round(film.frames / fps) + " seconds" + (audioOption.checked ? " · Stereo" : " · Silent");
       $("movie-meta").textContent = "1080 × " + canvas.height + " px · 30 fps";
       status.textContent = "Your full Rewind, from the telescope to the fireworks. Created on this device.";
       button.disabled = false;
@@ -220,13 +237,13 @@
       return;
     }
     const {signal} = job;
-    formats.disabled = true;
+    formats.disabled = audioOption.disabled = true;
     meter.value = 0;
     meter.hidden = false;
     button.textContent = "Cancel";
     status.textContent = "Checking video support…";
     try {
-      const result = await encode(film, signal);
+      const result = await encode(film, signal, audioOption.checked);
       if (signal.aborted) return;
       file = result;
       player.src = save.href = URL.createObjectURL(file);
@@ -237,16 +254,18 @@
         (ext === "MP4" ? "Your film is ready." : "This browser supports WebM. For MP4, try Chrome or Safari.");
       canvas.hidden = button.hidden = meter.hidden = true;
       player.hidden = save.hidden = false;
-      formats.disabled = false;
+      formats.disabled = audioOption.disabled = false;
       share.hidden = !navigator.canShare?.({files:[file]});
       save.focus({preventScroll:true});
     } catch (error) {
       if (signal.aborted) return;
       console.error(error);
       meter.hidden = true;
-      formats.disabled = false;
+      formats.disabled = audioOption.disabled = false;
       button.textContent = "Try again";
-      status.textContent = error.name === "NotSupportedError" ?
+      status.textContent = audioOption.checked
+        ? "Couldn’t create a video with sound. Uncheck music and effects for a silent video, or try another browser."
+        : error.name === "NotSupportedError" ?
         "Video encoding is unavailable here. Open this page in a recent Chrome or Safari browser." :
         "Couldn’t finish the video. Close other tabs and try again.";
     }
@@ -256,6 +275,7 @@
     if (!selected) return;
     resume = story.open && !paused;
     if (resume) $("pause").click();
+    audioOption.checked = soundtrack.enabled;
     dialog.showModal();
     configure();
   }
@@ -265,7 +285,7 @@
     clearMovie();
     if (resume && story.open && paused) $("pause").click();
   };
-  formats.onchange = configure;
+  formats.onchange = audioOption.onchange = configure;
   button.onclick = render;
   share.onclick = async () => {
     try {

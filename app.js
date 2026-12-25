@@ -676,6 +676,17 @@ let slides, current, elapsed, frame, lastTime, paused, personal;
 const duration = 5200;
 const introDuration = 1650;
 const waveDuration = 720;
+const chapterTime = duration + waveDuration / 2;
+const finaleTime = 6400;
+
+function syncStorySound() {
+  if (!story.open || paused || document.hidden) return soundtrack.stop();
+  const switching = transition && current !== transition.index;
+  const offset = switching
+    ? transition.index * chapterTime + performance.now() - transition.start - waveDuration / 2
+    : current * chapterTime + elapsed;
+  soundtrack.sync(slides.length, Math.max(0, introDuration + offset) / 1000);
+}
 const bars = document.querySelector(".progress");
 const drawStage = storyStage($("sky-stage"), $("visual"), $("copy-block"));
 const tide = $("tide");
@@ -704,6 +715,7 @@ function goTo(index) {
   cancelAnimationFrame(frame);
   transition = {index, start: performance.now(), backwards: index < current};
   tide.hidden = false;
+  syncStorySound();
   sweepScene(transition.start);
 }
 
@@ -729,6 +741,8 @@ function play(author) {
   slides = makeScenes(author);
   bars.replaceChildren(...slides.map(() => document.createElement("i")));
   paused = reduced.matches;
+  soundtrack.stop();
+  if (!paused) soundtrack.unlock();
   if (!story.open) story.showModal();
   showSlide(0, true);
 }
@@ -786,6 +800,7 @@ function tick(now) {
   const final = current === slides.length - 1;
   if (!paused && !document.hidden) elapsed += Math.min(now - lastTime, 100);
   lastTime = now;
+  syncStorySound();
   if (elapsed < 0) {
     drawStage(0, 0, false);
     telescopeIntro($("aperture"), $("visual"), 1 + elapsed / introDuration);
@@ -815,12 +830,17 @@ function refreshStage() {
   tick(lastTime);
 }
 window.addEventListener("resize", refreshStage);
-document.addEventListener("visibilitychange", refreshStage);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) soundtrack.stop();
+  else refreshStage();
+});
+window.addEventListener("pagehide", soundtrack.stop);
 $("scene").addEventListener("scroll", () => {
   if (story.open && paused) paintScene();
 });
 
 function finish() {
+  soundtrack.stop();
   stopTide();
   cancelAnimationFrame(frame);
   const destination = personal ? $("contributor") : $("community");
@@ -835,6 +855,7 @@ function finish() {
 }
 story.onclose = () => {
   if (story.open) return;
+  soundtrack.stop();
   stopTide();
   cancelAnimationFrame(frame);
 };
@@ -843,6 +864,7 @@ $("pause").onclick = () => {
   stopTide();
   if (elapsed < 0) elapsed = 1;
   paused = !paused;
+  if (!paused) soundtrack.unlock();
   updatePauseButton();
   if (paused) {
     // Keep the text readable even when paused during its entrance.

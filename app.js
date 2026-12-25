@@ -19,6 +19,9 @@ const sheets = [art, chapterArt];
 
 const authors = new Map();
 const handles = new Map();
+const maintainers = new Set(snapshot?.governance?.members);
+const isMaintainer = login => maintainers.has(login.toLowerCase());
+const reviewLabel = count => number.format(count) + (count === 1 ? " review" : " reviews");
 const totals = Array(12).fill(0);
 let selected = null;
 
@@ -50,6 +53,12 @@ if (snapshot) {
   }
 
   const ordered = [...authors.values()].sort((a, b) => b.pulls.length - a.pulls.length);
+  let rank = 0;
+  for (const [index, author] of ordered.entries()) {
+    if (author.pulls.length !== ordered[index - 1]?.pulls.length) rank = index + 1;
+    author.rank = rank;
+  }
+  if (snapshot.governance) $("roster").href += "/tree/" + snapshot.governance.revision;
   if (ordered.length) $("examples").append("Try ");
   for (const [index, author] of ordered.slice(0, 2).entries()) {
     if (index) $("examples").append(" · ");
@@ -93,24 +102,34 @@ function summarize(author) {
   const result = {
     added: 0, deleted: 0, fixes: new Set(),
     filed: snapshot.filed[author.login.toLowerCase()] ?? [],
+    given: 0, received: 0, maintained: 0, reviewed: 0,
     incoming: new Map(), outgoing: new Map(),
   };
   const bump = (map, login) => map.set(login, (map.get(login) ?? 0) + 1);
   for (const pull of author.pulls) {
-    const [added, deleted, reviewers, issues] = snapshot.details[pull.pr];
+    const [added, deleted, reviewers, issues, counts] = snapshot.details[pull.pr];
     result.added += added;
     result.deleted += deleted;
     if (added > (result.largest?.lines ?? 0)) result.largest = {pull, lines: added};
     if (deleted > (result.cleanup?.lines ?? 0)) result.cleanup = {pull, lines: deleted};
     for (const issue of issues) result.fixes.add(issue);
-    for (const reviewer of reviewers) {
-      if (reviewer !== author.login) bump(result.incoming, reviewer);
+    let maintainerReviewed = false;
+    for (const [i, reviewer] of reviewers.entries()) {
+      if (reviewer.toLowerCase() === author.login.toLowerCase()) continue;
+      bump(result.incoming, reviewer);
+      result.received += counts?.[i] ?? 1;
+      if (isMaintainer(reviewer)) maintainerReviewed = true;
     }
+    if (maintainerReviewed) result.maintained++;
   }
   for (const [pr, , , , login, type] of snapshot.pulls) {
-    if (type === "User" && login && login !== author.login && snapshot.details[pr][2].includes(author.login)) {
-      bump(result.outgoing, login);
-    }
+    if (login?.toLowerCase() === author.login.toLowerCase()) continue;
+    const [, , reviewers, , counts] = snapshot.details[pr];
+    const index = reviewers.findIndex(name => name.toLowerCase() === author.login.toLowerCase());
+    if (index < 0) continue;
+    result.given += counts?.[index] ?? 1;
+    result.reviewed++;
+    if (type === "User" && login) bump(result.outgoing, login);
   }
   return result;
 }
@@ -133,7 +152,18 @@ function topFour(counts) {
   return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, 4);
 }
 
-function showMetrics(stats) {
+function showMetrics(author) {
+  const stats = author.stats;
+  const standing = $("standing");
+  standing.replaceChildren();
+  const measures = [["#" + author.rank, "Merge rank of " + authors.size],
+    [author.pulls.length, "PRs merged"]];
+  if (stats) measures.push([stats.given, "Reviews given"], [stats.received, "Reviews received"]);
+  for (const [value, name] of measures) {
+    const block = element("div");
+    block.append(element("strong", value), element("span", name));
+    standing.append(block);
+  }
   const panel = $("impact");
   const summary = $("line-summary");
   panel.replaceChildren();
@@ -168,6 +198,7 @@ function showMetrics(stats) {
       const item = element("li");
       const link = element("a", "@" + login);
       link.href = "https://github.com/" + login;
+      if (isMaintainer(login)) link.append(element("small", "Maintainer"));
       item.append(link, element("span", number.format(count) + (count === 1 ? " PR" : " PRs")));
       list.append(item);
     }
@@ -190,7 +221,13 @@ function showMetrics(stats) {
     } else column.append(element("h4", label));
     issues.append(column);
   }
-  panel.append(element("h3", "Code reviews"), people, element("h3", "Issues"), issues);
+  const coverage = stats.reviewed ? " on " + stats.reviewed + (stats.reviewed === 1 ? " PR" : " PRs") : "";
+  const reviewTotals = element("p", reviewLabel(stats.given) + " given" + coverage +
+    " · " + reviewLabel(stats.received) + " received");
+  panel.append(element("h3", "Code reviews"), reviewTotals);
+  if (maintainers.size) panel.append(element("p", stats.maintained + " of " + author.pulls.length +
+    (author.pulls.length === 1 ? " PR" : " PRs") + " reviewed by a maintainer", "hint"));
+  panel.append(people, element("h3", "Issues"), issues);
 }
 
 function lookup(raw, navigate = false) {
@@ -219,7 +256,7 @@ function lookup(raw, navigate = false) {
   $("pull-heading").textContent = number.format(selected.pulls.length) + " merged pull " +
     (selected.pulls.length === 1 ? "request" : "requests");
   selected.stats = summarize(selected);
-  showMetrics(selected.stats);
+  showMetrics(selected);
   const list = $("pull-list");
   list.replaceChildren();
   for (const pull of [...selected.pulls].reverse()) {
@@ -416,6 +453,8 @@ function renderCard() {
     ". Biggest cleanup " + (stats.cleanup ? "#" + stats.cleanup.pull.pr + " −" + stats.cleanup.lines : "none") +
     ". Reviewers: " + reviewers.map(([user, count]) => user + " " + count).join(", ") : "";
   canvas.setAttribute("aria-label", "@" + selected.login + ", " + selected.pulls.length + " merged PRs. " +
+    "Merge rank #" + selected.rank + " of " + authors.size + ". " +
+    (stats ? reviewLabel(stats.given) + " given, " + reviewLabel(stats.received) + " received. " : "") +
     changes + ". " + months.map((month, i) => month + " " + selected.months[i]).join(", "));
 }
 
@@ -458,7 +497,9 @@ function makeScenes(author) {
   const chapters = [opening, busiest, detail].map(([label, title, description], artIndex) =>
     ({ label, title, description, artIndex }));
   if (author?.stats) {
-    const { largest, cleanup, fixes, incoming } = author.stats;
+    const { largest, cleanup, fixes, incoming, given, received, reviewed, maintained } = author.stats;
+    finale[2] = "You ranked #" + author.rank + " of " + authors.size + " contributors by merged PRs, with " +
+      author.days.size + (author.days.size === 1 ? " active day." : " active days.");
     const change = (record, addition) => {
       const direction = addition ? "added" : "deleted";
       const repeat = !addition && record && largest?.pull.pr === record.pull.pr;
@@ -474,12 +515,25 @@ function makeScenes(author) {
     const fixed = [...fixes].sort((a, b) => a - b);
     const names = fixed.slice(0, 4).map(id => "#" + id).join(", ");
     const reviewers = topFour(incoming);
+    let reviewCaption = "You submitted no reviews on other merged PRs.";
+    if (given) {
+      reviewCaption = "You reviewed " + reviewed + (reviewed === 1 ? " PR" : " PRs") +
+        " and received " + reviewLabel(received) + " on your own.";
+    } else if (maintained) {
+      reviewCaption = count === 1 ? "An Electron maintainer reviewed your PR." :
+        "Electron maintainers reviewed " + (maintained === count ? "all " + count : maintained + " of your " + count) + " merged PRs.";
+    }
     chapters.push(change(largest, true), change(cleanup, false), {
       artIndex: 6,
       label: "Issues closed by your PRs",
       title: fixed.length + (fixed.length === 1 ? " issue fixed" : " issues fixed"),
       description: names ? names + (fixed.length > 4 ? " and " + (fixed.length - 4) + " more" : "")
         : "GitHub linked no closed issues to these merges.",
+    }, {
+      artIndex: 8,
+      label: "Code reviews",
+      title: given ? reviewLabel(given) + " given" : reviewLabel(received) + " received",
+      description: reviewCaption,
     }, {
       artIndex: 7,
       label: "Your review crew",
@@ -495,6 +549,7 @@ function makeScenes(author) {
 
 let slides, current, elapsed, frame, lastTime, paused, personal;
 const duration = 5200;
+const introDuration = 1650;
 const bars = document.querySelector(".progress");
 const animatePrint = illustrationPlayer(art, chapterArt, $("print"));
 const effects = $("sparkles");
@@ -519,14 +574,15 @@ function play(author) {
   bars.replaceChildren(...slides.map(() => document.createElement("i")));
   paused = reduced.matches;
   if (!story.open) story.showModal();
-  showSlide(0);
+  showSlide(0, true);
 }
 
-function showSlide(index) {
+function showSlide(index, opening = false) {
   cancelAnimationFrame(frame);
   if (index >= slides.length) return finish();
   current = index;
-  elapsed = 0;
+  elapsed = opening && !reduced.matches ? -introDuration : 0;
+  $("aperture").hidden = elapsed >= 0;
   lastTime = performance.now();
   const final = current === slides.length - 1;
   if (final) paused = reduced.matches;
@@ -555,7 +611,7 @@ function showSlide(index) {
   $("pause").textContent = paused ? "Play" : "Pause";
   brush.clearRect(0, 0, 600, 900);
   story.scrollTop = 0;
-  if (!reduced.matches && !paused) {
+  if (!reduced.matches && !paused && elapsed >= 0) {
     $("headline").animate([{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0)"}], {duration:520, easing:"ease-out"});
     $("caption").animate([{opacity:0, transform:"translateY(12px)"},{opacity:1, transform:"none"}], {duration:370, delay:200, fill:"backwards"});
   }
@@ -567,12 +623,22 @@ function tick(now) {
   const final = current === slides.length - 1;
   if (!paused && !document.hidden) elapsed += Math.min(now - lastTime, 100);
   lastTime = now;
+  if (elapsed < 0) {
+    animatePrint(0, 0, false);
+    telescopeIntro($("aperture"), $("print"), 1 + elapsed / introDuration);
+    if (!paused) frame = requestAnimationFrame(tick);
+    return;
+  }
+  $("aperture").hidden = true;
   if (!final && elapsed >= duration) return showSlide(current + 1);
   [...bars.children].forEach((bar, index) => {
     const percent = index < current || final ? 100 : index === current ? elapsed / duration * 100 : 0;
     bar.style.setProperty("--done", percent + "%");
   });
-  animatePrint(slides[current].artIndex, elapsed, reduced.matches || (paused && elapsed === 0));
+  const index = slides[current].artIndex;
+  const still = reduced.matches || (paused && elapsed === 0);
+  if (index === 8) drawObservatory($("print"), still ? 1.5 : elapsed / 1000);
+  else animatePrint(index, elapsed, still);
   if (final && !reduced.matches && !paused) celebrate(Math.min(1, elapsed / 1900));
   if (!paused && (!final || (!reduced.matches && elapsed < 3230))) frame = requestAnimationFrame(tick);
 }
@@ -580,6 +646,7 @@ function tick(now) {
 function finish() {
   const destination = personal ? $("contributor") : $("community");
   story.close();
+  $("aperture").hidden = true;
   destination.scrollIntoView();
   destination.querySelector("h2").focus({preventScroll:true});
   if (personal && !reduced.matches) {
@@ -589,6 +656,7 @@ function finish() {
 story.onclose = () => cancelAnimationFrame(frame);
 story.oncancel = event => { event.preventDefault(); finish(); };
 $("pause").onclick = () => {
+  if (elapsed < 0) elapsed = 0;
   paused = !paused;
   $("pause").textContent = paused ? "Play" : "Pause";
   if (paused) {

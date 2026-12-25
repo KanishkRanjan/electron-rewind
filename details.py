@@ -1,11 +1,13 @@
 """Public Electron data for Rewind. Requires authenticated GitHub CLI."""
 import json
+import re
+from collections import Counter
 import subprocess
 import time
 
 
-def graphql(fields):
-    query = 'query {repository(owner:"electron",name:"electron"){' + fields + '}}'
+def graphql(fields, repository="electron"):
+    query = 'query {repository(owner:"electron",name:"' + repository + '"){' + fields + '}}'
     for attempt in range(4):
         response = subprocess.run(['gh','api','graphql','-f','query=' + query],
                                   capture_output=True, text=True, timeout=100)
@@ -33,7 +35,26 @@ def issue_index(cutoff):
         cursor = page['pageInfo']['endCursor']
 
 
+def maintainer_roster():
+    groups = "api community-safety ecosystem outreach releases security upgrades infra administrative"
+    fields = " ".join(
+        f'g{i}:object(expression:"main:wg-{name}/README.md"){{... on Blob{{text}}}}'
+        for i, name in enumerate(groups.split())
+    )
+    source = graphql("defaultBranchRef{target{oid}} " + fields, "governance")
+    revision = source.pop("defaultBranchRef")["target"]["oid"]
+    members = set()
+    for page in source.values():
+        roster = page["text"].split("## Membership", 1)[1].split("## ", 1)[0]
+        handles = re.findall(r"\[@([a-zA-Z0-9-]+)\]", roster)
+        if not handles:
+            raise ValueError("Check Electron working group membership format")
+        members.update(handle.lower() for handle in handles)
+    return {"revision": revision, "members": sorted(members)}
+
+
 def enrich(snapshot):
+    snapshot['governance'] = maintainer_roster()
     details = {}
     pulls = snapshot['pulls']
     for start in range(0, len(pulls), 30):
@@ -53,14 +74,18 @@ def enrich(snapshot):
                                    '){nodes{' + fields + '}pageInfo{hasNextPage endCursor}}}')['pullRequest'][key]
                     p[key]['nodes'].extend(page['nodes'])
                     cursor = page['pageInfo']
-            reviewers = sorted({r['author']['login'] for r in p['reviews']['nodes']
-                                if r['author'] and r['author']['__typename'] == 'User'
-                                and r['submittedAt'] and r['submittedAt'] <= p['mergedAt']})
+            reviews = Counter(
+                r['author']['login'] for r in p['reviews']['nodes']
+                if r['author'] and r['author']['__typename'] == 'User'
+                and r['submittedAt'] and r['submittedAt'] <= p['mergedAt']
+            )
+            reviewers = sorted(reviews)
             fixes = sorted({i['number'] for i in p['closingIssuesReferences']['nodes']
                             if i['repository']['nameWithOwner'] == 'electron/electron'
                             and i['closedAt'] and p['mergedAt'] <= i['closedAt']
                             and i['closedAt'][:10] <= snapshot['cutoff']})
-            details[p['number']] = [p['additions'], p['deletions'], reviewers, fixes]
+            details[p['number']] = [p['additions'], p['deletions'], reviewers, fixes,
+                                     [reviews[name] for name in reviewers]]
         if start % 300 == 0:
             print(len(details), 'PRs', flush=True)
     if len(details) != len(pulls):

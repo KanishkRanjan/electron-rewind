@@ -78,27 +78,38 @@ function drawPoster(canvas, author, tall, sheet, cover, reviewers) {
     half - 6, half - 6, inset, top, side, side);
   const panelStart = inset + side;
   const panelWidth = 1080 - inset - panelStart;
-  const middle = top + side * .47;
-  type(formatNumber(pulls.length), center, middle, tall ? 270 : 253, plum, display, "center", panelWidth - 38);
-  label(pulls.length === 1 ? "MERGED PR" : "MERGED PRs", center, middle + 52, 32, plum, "center");
-  const divider = middle + (tall ? 100 : 84);
+  const middle = top + side * .35;
+  type(formatNumber(pulls.length), center, middle, tall ? 225 : 196, plum, display, "center", panelWidth - 38);
+  label(pulls.length === 1 ? "MERGED PR" : "MERGED PRs", center, middle + 43, 30, plum, "center");
+  const divider = middle + (tall ? 76 : 65);
   rule(divider, panelStart + 30, 1052 - 30);
-  rect(center, divider + 22, 2, seam - divider - 46, "#43153355");
   const measures = [[days.size, days.size === 1 ? "active day" : "active days"],
-    [stats?.fixes.size ?? 0, stats?.fixes.size === 1 ? "issue fixed" : "issues fixed"]];
+    [stats?.fixes.size ?? 0, stats?.fixes.size === 1 ? "issue fixed" : "issues fixed"],
+    [stats?.given ?? 0, "reviews given"], [stats?.received ?? 0, "reviews received"]];
+  const column = panelWidth / 2;
+  const rowHeight = (seam - divider) / 2;
+  rect(center, divider + 14, 2, seam - divider - 28, "#43153355");
+  rule(divider + rowHeight, panelStart + 30, 1022);
   measures.forEach(([amount, name], index) => {
-    const x = panelStart + panelWidth * (.25 + index * .5);
-    type(amount, x, seam - (tall ? 79 : 66), tall ? 106 : 89, plum, display, "center", panelWidth / 2 - 24);
-    type(name, x, seam - (tall ? 37 : 27), 29, plum, "Arial", "center", panelWidth / 2 - 24, 700);
+    const x = panelStart + column * (index % 2 + .5);
+    const y = divider + rowHeight * (Math.floor(index / 2) + .6);
+    type(formatNumber(amount), x, y, tall ? 83 : 69, plum, display, "center", column - 20);
+    type(name, x, y + (tall ? 34 : 28), 26, plum, "Arial", "center", column - 22, 700);
   });
 
   rect(inset, seam, 1024, metrics - seam, accent);
   const nameY = (seam + metrics) / 2;
   const handle = "@" + author.login;
-  const nameSize = tall ? 126 : 103;
+  const nameSize = tall ? 110 : 98;
   ctx.font = "800 " + nameSize + "px " + display;
-  const fitted = Math.min(nameSize, 933 / ctx.measureText(handle).width * nameSize);
-  type(handle, 540, nameY + fitted * .34, fitted, plum, display, "center", 933);
+  const fitted = Math.min(nameSize, 697 / ctx.measureText(handle).width * nameSize);
+  type(handle, left, nameY + fitted * .34, fitted, plum, display, "left", 697);
+  ctx.save();
+  ctx.setLineDash([9, 8]);
+  line(791, seam, 791, metrics, plum, 2);
+  ctx.restore();
+  label("MERGE RANK", 920, nameY - (tall ? 30 : 22), 23, plum, "center");
+  type("#" + author.rank, 920, nameY + (tall ? 56 : 45), tall ? 94 : 74, plum, display, "center", 194);
   for (const x of [inset, 1080 - inset]) point(ctx, x, nameY, 20, plum);
 
   const deltaY = (metrics + notes) / 2;

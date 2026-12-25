@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore the Electron project’s 2026 releases and turn your merged pull requests into a shareable recap.">
+  <meta name="theme-color" content="#240e23">
+  <title>Electron Rewind · 2026</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="chapters.js"></script>
+  <script defer src="scenes.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="snapshot.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="poster.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#lookup">Skip to contributor lookup</a>
+  <div class="sky"><header class="masthead">
+    <div class="wrap mast">
+      <a class="brand" href="./index.html"><span aria-hidden="true">✦</span> Electron Rewind</a>
+      <nav aria-label="Main navigation">
+        <a href="#community">Community recap</a>
+        <a href="#method">How it works</a>
+        <a href="https://github.com/electron/electron">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+
+    <section class="hero wrap" aria-labelledby="title">
+      <div class="intro">
+        <canvas id="orbit" width="780" height="380" aria-hidden="true"></canvas>
+        <h1 id="title">Electron <em>Rewind</em></h1>
+        <p class="lede">Your 2026 in the Electron community</p>
+        <form id="lookup" action="index.html">
+          <label for="user">GitHub username or profile URL</label>
+          <div class="search"><input id="user" name="user" placeholder="GitHub username or profile URL" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="button primary">Play my year <span aria-hidden="true">▶</span></button></div>
+          <p class="hint" id="examples"></p>
+          <p id="lookup-status" class="hint" role="status"></p>
+        </form>
+        <button class="text" id="community-play">▶ &nbsp; Watch the community rewind</button>
+      </div>
+    </section>
+  </div>
+  <main>
+    <dialog id="story" aria-label="Electron Rewind story">
+      <div class="transport"><button id="pause">Pause</button><button id="skip">Skip to card ↗</button></div>
+      <div class="progress" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div id="scene" aria-live="polite">
+        <p id="chapter"></p><canvas id="print" width="627" height="627" aria-hidden="true"></canvas>
+        <p id="moment"></p>
+        <h2 id="headline"></h2><p id="caption"></p><ol id="crew"></ol>
+      </div>
+      <canvas id="sparkles" aria-hidden="true"></canvas>
+      <div class="transport"><button id="prev">← Back</button><span id="position"></span><button id="next">Next →</button></div>
+    </dialog>
+    <dialog id="preview" aria-label="Full-size contributor card"><button id="close-preview">Close ×</button><img id="proof" alt="Contributor card preview"></dialog>
+    <section id="contributor" class="wrap section" hidden aria-labelledby="contributor-title">
+      <div class="section-head">
+        <div><h2 id="contributor-title" tabindex="-1"></h2></div>
+        <a id="profile" href="https://github.com/">GitHub profile ↗</a>
+      </div>
+      <div class="result-grid">
+        <div class="card-panel"><button id="enlarge" aria-label="Enlarge contributor card"><canvas id="card" width="1080" height="1350" role="img"></canvas></button></div>
+        <div class="contributor-details">
+          <div class="edit-heading"><h3>Your card</h3><button id="replay">▶ Replay year</button></div>
+          <fieldset><legend>Illustration <span id="chosen"></span></legend><div id="covers"></div></fieldset>
+          <fieldset class="sizes">
+            <legend>Image size</legend>
+            <label><input type="radio" name="format" value="feed" checked><span>Feed · 4:5</span></label>
+            <label><input type="radio" name="format" value="story"><span>Story · 9:16</span></label>
+          </fieldset>
+          <p class="hint" id="dimensions"></p>
+          <div class="actions">
+            <button class="button primary" id="download" disabled>Download PNG ↓</button>
+            <button class="button outline" id="copy">Copy link</button>
+          </div>
+          <p id="share-status" class="hint" role="status"></p>
+
+        </div>
+      </div>
+      <div id="line-summary"></div>
+      <div id="impact"></div>
+      <div class="history">
+          <h3 id="pull-heading">Merged pull requests</h3>
+          <ul class="pull-list" id="pull-list"></ul>
+      </div>
+    </section>
+
+    <section id="community" class="wrap section" aria-labelledby="community-title">
+      <div class="section-head">
+        <div><p class="eyebrow">COMMUNITY RECAP</p><h2 id="community-title">Electron in 2026</h2></div>
+        <div><button class="button primary" id="watch">▶ Play community story</button><p class="date" id="cutoff"></p></div>
+      </div>
+      <div class="stats" aria-label="2026 community statistics">
+        <div><strong id="release-count">6</strong><span>Stable major releases</span></div>
+        <div><strong id="pr-count">—</strong><span>PRs merged into main</span></div>
+        <div><strong id="author-count">—</strong><span>Human PR authors</span></div>
+      </div>
+      <div class="community-grid">
+        <article class="panel">
+          <div class="panel-head"><h3>Stable releases</h3><a href="https://releases.electronjs.org/schedule">Release schedule ↗</a></div>
+          <div class="release-table">
+            <table><thead><tr><th scope="col">Electron</th><th scope="col">Released</th><th scope="col">Chromium</th><th scope="col">Node.js</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><a href="https://github.com/electron/electron/releases/tag/v40.0.0">40.0.0 ↗</a></th><td>Jan 15</td><td>144</td><td>24.11.1</td></tr>
+              <tr><th scope="row"><a href="https://github.com/electron/electron/releases/tag/v41.0.0">41.0.0 ↗</a></th><td>Mar 10</td><td>146</td><td>24.14.0</td></tr>
+              <tr><th scope="row"><a href="https://github.com/electron/electron/releases/tag/v42.0.0">42.0.0 ↗</a></th><td>May 5</td><td>148</td><td>24.15.0</td></tr>
+              <tr><th scope="row"><a href="https://github.com/electron/electron/releases/tag/v43.0.0">43.0.0 ↗</a></th><td>Jun 29</td><td>150</td><td>24.17.0</td></tr>
+              <tr><th scope="row"><a href="https://github.com/electron/electron/releases/tag/v44.0.0">44.0.0 ↗</a></th><td>Aug 24</td><td>152</td><td>24.18.1</td></tr>
+              <tr><th scope="row"><a href="https://github.com/electron/electron/releases/tag/v45.0.0">45.0.0 ↗</a></th><td>Oct 20</td><td>156</td><td>24.22.0</td></tr>
+            </tbody></table>
+          </div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><h3>Merge activity</h3></div>
+          <p class="hint">Pull requests merged into main, by month.</p>
+          <ol id="activity" class="activity"></ol>
+        </article>
+      </div>
+    </section>
+
+    <section id="method" class="wrap section methodology" aria-labelledby="method-title">
+      <p class="eyebrow">METHODOLOGY</p><h2 id="method-title">What counts</h2>
+      <p>The recap uses public pull-request records from <a href="https://github.com/electron/electron">electron/electron</a>. A pull request counts if it merged into <code>main</code> in 2026 by the snapshot cutoff. Dates use UTC. Release-branch backports are outside this scope.</p>
+      <p>Community PR totals include automation. The human-author total and personal cards count GitHub user accounts and exclude bot accounts. Cards credit the PR opener. Active months are months in which at least one of their PRs merged.</p>
+      <p>Lines changed are additions plus deletions reported by GitHub for each merged PR, including generated files. The biggest addition and cleanup are ranked separately. Ties go to the earliest merge day, then the lowest PR number.</p>
+      <p>Filed issues were opened in this repository in 2026. Fixed issues are distinct issues GitHub linked for closure to your merged PRs and recorded as closed between the merge and the cutoff. Reviews count each person once per PR, including comments submitted as reviews before merge. The lists exclude self-reviews and bot accounts.</p>
+      <p>Lookup runs in your browser using the bundled snapshot. A shared link encodes the GitHub username.</p>
+    </section>
+  </main>
+  <footer><div class="wrap mast"><span>⚛ &nbsp; Electron Rewind 2026</span><span>Unofficial community project</span></div></footer>
+</body>
+</html>

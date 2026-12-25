@@ -1,0 +1,611 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const snapshot = window.rewindSnapshot;
+const number = new Intl.NumberFormat("en");
+const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const dateLabel = (date) => new Intl.DateTimeFormat("en", {
+  dateStyle: "medium", timeZone: "UTC",
+}).format(new Date(date + "T00:00:00Z"));
+const monthOf = (date) => Number(date.slice(5, 7)) - 1;
+const format = () => document.querySelector('input[name="format"]:checked').value;
+const repo = "https://github.com/electron/electron";
+const art = new Image();
+document.documentElement.style.setProperty("--sky", "url(" + window.rewindArt + ")");
+art.src = window.sceneSheet;
+const chapterArt = new Image();
+chapterArt.src = window.chapterSheet;
+const sheets = [art, chapterArt];
+
+const authors = new Map();
+const handles = new Map();
+const totals = Array(12).fill(0);
+let selected = null;
+
+for (const [pr, title, date, id, login, type] of snapshot?.pulls ?? []) {
+  totals[monthOf(date)] += 1;
+  if (!id || type !== "User" || !login) continue;
+  if (!authors.has(id)) authors.set(id, { pulls: [], months: Array(12).fill(0), days: new Set() });
+  const author = authors.get(id);
+  author.login = login;
+  author.pulls.push({ pr, title, date });
+  author.months[monthOf(date)] += 1;
+  author.days.add(date);
+  handles.set(login.toLowerCase(), author);
+}
+
+if (snapshot) {
+  $("cutoff").textContent = "Through " + dateLabel(snapshot.cutoff) + " · UTC";
+  $("pr-count").textContent = number.format(snapshot.pulls.length);
+  $("author-count").textContent = number.format(authors.size);
+  const max = Math.max(1, ...totals);
+  for (const [month, count] of totals.entries()) {
+    const row = document.createElement("li");
+    row.innerHTML = "<span></span><span class='track' aria-hidden='true'><i></i></span><span></span>";
+    row.firstElementChild.textContent = months[month];
+    row.lastElementChild.textContent = number.format(count);
+    row.querySelector("i").style.width = (100 * count / max) + "%";
+    row.classList.toggle("peak", count === max);
+    $("activity").append(row);
+  }
+
+  const ordered = [...authors.values()].sort((a, b) => b.pulls.length - a.pulls.length);
+  if (ordered.length) $("examples").append("Try ");
+  for (const [index, author] of ordered.slice(0, 2).entries()) {
+    if (index) $("examples").append(" · ");
+    const link = document.createElement("a");
+    link.textContent = "@" + author.login;
+    link.href = cardURL(author.login);
+    link.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      lookup(author.login, true);
+    });
+    $("examples").append(link);
+  }
+} else {
+  $("cutoff").textContent = "Contribution snapshot unavailable";
+}
+
+function cardURL(login) {
+  const url = new URL(location.href);
+  url.search = new URLSearchParams({ user: login }).toString();
+  url.hash = "contributor";
+  return url;
+}
+
+function parseHandle(raw) {
+  let value = raw.trim().replace(/^@/, "");
+  if (value.includes("/") || /^github\.com$/i.test(value)) {
+    try {
+      const url = new URL(/^github\.com\//i.test(value) ? "https://" + value : value);
+      if (url.hostname.toLowerCase() !== "github.com" || !/^https?:$/.test(url.protocol)) return null;
+      value = decodeURIComponent(url.pathname.replace(/^\//, "").replace(/\/$/, ""));
+    } catch {
+      return null;
+    }
+  }
+  return /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(value) ? value : null;
+}
+
+function summarize(author) {
+  if (!snapshot.details) return null;
+  const result = {
+    added: 0, deleted: 0, fixes: new Set(),
+    filed: snapshot.filed[author.login.toLowerCase()] ?? [],
+    incoming: new Map(), outgoing: new Map(),
+  };
+  const bump = (map, login) => map.set(login, (map.get(login) ?? 0) + 1);
+  for (const pull of author.pulls) {
+    const [added, deleted, reviewers, issues] = snapshot.details[pull.pr];
+    result.added += added;
+    result.deleted += deleted;
+    if (added > (result.largest?.lines ?? 0)) result.largest = {pull, lines: added};
+    if (deleted > (result.cleanup?.lines ?? 0)) result.cleanup = {pull, lines: deleted};
+    for (const issue of issues) result.fixes.add(issue);
+    for (const reviewer of reviewers) {
+      if (reviewer !== author.login) bump(result.incoming, reviewer);
+    }
+  }
+  for (const [pr, , , , login, type] of snapshot.pulls) {
+    if (type === "User" && login && login !== author.login && snapshot.details[pr][2].includes(author.login)) {
+      bump(result.outgoing, login);
+    }
+  }
+  return result;
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function lineCounts(added, deleted, className) {
+  const row = element("span", undefined, className);
+  row.append(element("span", "+" + number.format(added), "plus"), "  ",
+             element("span", "−" + number.format(deleted), "minus"));
+  return row;
+}
+
+function topFour(counts) {
+  return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, 4);
+}
+
+function showMetrics(stats) {
+  const panel = $("impact");
+  const summary = $("line-summary");
+  panel.replaceChildren();
+  summary.replaceChildren();
+  if (!stats) return;
+  summary.append(element("h3", number.format(stats.added + stats.deleted) + " lines changed"),
+    lineCounts(stats.added, stats.deleted, "change"));
+  summary.querySelector(".plus").append(" added");
+  summary.querySelector(".minus").append(" deleted");
+  const highlights = element("div", undefined, "spread");
+  for (const [title, record, action] of [["Biggest CL", stats.largest, "added"], ["Biggest cleanup", stats.cleanup, "deleted"]]) {
+    const block = element("div");
+    block.append(element("h4", title));
+    if (record) {
+      const link = element("a", "#" + record.pull.pr + " · " + record.pull.title);
+      link.href = repo + "/pull/" + record.pull.pr;
+      block.append(link, element("p", number.format(record.lines) + (record.lines === 1 ? " line " : " lines ") + action, "hint"));
+    } else {
+      block.append("No lines " + action + ".");
+    }
+    highlights.append(block);
+  }
+  summary.append(highlights);
+  const people = element("div", undefined, "spread");
+  for (const [title, counts] of [["Who reviewed your PRs", stats.incoming], ["Whose PRs you reviewed", stats.outgoing]]) {
+    const column = element("div");
+    column.append(element("h4", title));
+    const list = element("ol");
+    const ranked = topFour(counts);
+    if (!ranked.length) column.append(element("p", "No matching reviews in this snapshot.", "hint"));
+    for (const [login, count] of ranked) {
+      const item = element("li");
+      const link = element("a", "@" + login);
+      link.href = "https://github.com/" + login;
+      item.append(link, element("span", number.format(count) + (count === 1 ? " PR" : " PRs")));
+      list.append(item);
+    }
+    column.append(list);
+    people.append(column);
+  }
+  const issues = element("div", undefined, "spread");
+  for (const [title, ids] of [["filed", stats.filed], ["fixed by your PRs", [...stats.fixes]]]) {
+    const column = element("div");
+    const label = number.format(ids.length) + (ids.length === 1 ? " issue " : " issues ") + title;
+    if (ids.length) {
+      const disclosure = element("details");
+      disclosure.append(element("summary", label));
+      for (const id of ids) {
+        const link = element("a", "#" + id);
+        link.href = repo + "/issues/" + id;
+        disclosure.append(link);
+      }
+      column.append(disclosure);
+    } else column.append(element("h4", label));
+    issues.append(column);
+  }
+  panel.append(element("h3", "Code reviews"), people, element("h3", "Issues"), issues);
+}
+
+function lookup(raw, navigate = false) {
+  const status = $("lookup-status");
+  const login = parseHandle(raw);
+  selected = login ? handles.get(login.toLowerCase()) : null;
+  $("contributor").hidden = !selected;
+  $("share-status").textContent = "";
+  if (navigate) {
+    const url = login ? cardURL(selected?.login ?? login) : new URL(location.href);
+    if (!selected) url.hash = "";
+    if (!login) url.searchParams.delete("user");
+    if (url.href !== location.href) history.pushState(null, "", url);
+  }
+  if (!selected) {
+    status.textContent = !snapshot ? "The contribution snapshot could not be loaded."
+      : !login ? "Enter a GitHub username or a GitHub profile URL."
+      : "No merged PRs for @" + login + " in this snapshot. See what counts below.";
+    return;
+  }
+
+  status.textContent = "";
+  $("user").value = selected.login;
+  $("contributor-title").textContent = "@" + selected.login;
+  $("profile").href = "https://github.com/" + selected.login;
+  $("pull-heading").textContent = number.format(selected.pulls.length) + " merged pull " +
+    (selected.pulls.length === 1 ? "request" : "requests");
+  selected.stats = summarize(selected);
+  showMetrics(selected.stats);
+  const list = $("pull-list");
+  list.replaceChildren();
+  for (const pull of [...selected.pulls].reverse()) {
+    const entry = document.createElement("li");
+    const link = document.createElement("a");
+    const date = document.createElement("time");
+    link.href = repo + "/pull/" + pull.pr;
+    link.textContent = "#" + pull.pr + " · " + pull.title;
+    date.dateTime = pull.date;
+    date.textContent = dateLabel(pull.date);
+    entry.append(link, date);
+    if (selected.stats) {
+      const [added, deleted] = snapshot.details[pull.pr];
+      entry.append(lineCounts(added, deleted, "delta"));
+    }
+    list.append(entry);
+  }
+  renderCard();
+  if (navigate) {
+    play(selected);
+  }
+}
+
+$("lookup").addEventListener("submit", (event) => {
+  event.preventDefault();
+  lookup($("user").value, true);
+});
+document.querySelectorAll('input[name="format"]').forEach((radio) => radio.addEventListener("change", renderCard));
+for (const sheet of sheets) sheet.addEventListener("load", renderCard);
+let typeReady = false;
+document.fonts.load("800 60px Barlow").catch(() => []).then(() => {
+  typeReady = true;
+  renderCard();
+});
+
+$("download").addEventListener("click", () => {
+  if (!selected) return;
+  const file = "electron-rewind-2026-" + selected.login + "-" + format() + ".png";
+  $("card").toBlob((blob) => {
+    if (!blob) {
+      $("share-status").textContent = "Could not export the card. Try again.";
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    $("share-status").textContent = "PNG ready.";
+  }, "image/png");
+});
+$("copy").addEventListener("click", async () => {
+  if (!selected) return;
+  const url = cardURL(selected.login);
+  url.searchParams.set("cover", motifs[cover].toLowerCase());
+  url.searchParams.set("format", format());
+  const local = url.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    $("share-status").textContent = local ? "Local link copied. Host the site for a public link." : "Link copied.";
+  } catch {
+    const input = document.createElement("input");
+    input.readOnly = true;
+    input.value = url.href;
+    input.setAttribute("aria-label", "Recap link");
+    $("share-status").replaceChildren(document.createTextNode(local ? "Copy this local link: " : "Copy this link: "), input);
+    input.select();
+  }
+});
+function restore() {
+  const params = new URLSearchParams(location.search);
+  const user = params.get("user");
+  const choice = motifs.findIndex(name => name.toLowerCase() === params.get("cover"));
+  cover = choice < 0 ? 3 : choice;
+  const size = params.get("format") === "story" ? "story" : "feed";
+  document.querySelector('input[name="format"][value="' + size + '"]').checked = true;
+  if (story.open) story.close();
+  if ($("preview").open) $("preview").close();
+  if (user) {
+    $("user").value = user;
+    lookup(user);
+    if (selected && location.hash === "#contributor") $("contributor").scrollIntoView();
+  } else {
+    selected = null;
+    $("contributor").hidden = true;
+    $("user").value = "";
+    $("lookup-status").textContent = "";
+  }
+}
+window.addEventListener("popstate", restore);
+
+const gold = "#ffce8d";
+const paper = "#fff3dc";
+const lilac = "#dcafe5";
+const tau = Math.PI * 2;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const story = $("story");
+const ink = $("orbit").getContext("2d");
+
+function point(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, tau);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function star(ctx, x, y, radius, color, rays = 4) {
+  ctx.beginPath();
+  for (let i = 0; i < rays * 2; i++) {
+    const angle = Math.PI * i / rays;
+    const length = i % 2 ? radius * .3 : radius;
+    ctx.lineTo(x + length * Math.cos(angle), y + length * Math.sin(angle));
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function atom(time) {
+  ink.clearRect(0, 0, 780, 380);
+  ink.save();
+  ink.translate(390, 190);
+  for (const [i, x] of [-276, -217, 222, 283].entries()) {
+    star(ink, x, [45, -94, 74, -53][i], 15 + 7 * Math.sin(time / 630 + i * 2), i % 2 ? lilac : gold);
+  }
+  for (const [index, color] of [gold, "#f990ac", lilac].entries()) {
+    const phase = time / 2700 + index * 2.1;
+    ink.save();
+    ink.rotate(index * Math.PI / 3 - .22);
+    ink.lineWidth = 8;
+    ink.lineCap = "round";
+    ink.strokeStyle = color;
+    ink.beginPath();
+    ink.ellipse(0, 0, 178, 65, 0, phase + .19, phase + tau - .19);
+    ink.stroke();
+    point(ink, 178 * Math.cos(phase), 65 * Math.sin(phase), 15, color);
+    ink.restore();
+  }
+  star(ink, 0, 0, 44, paper, 8);
+  ink.restore();
+}
+
+const observer = new IntersectionObserver(([entry]) => {
+  cancelAnimationFrame(orbitFrame);
+  if (entry.isIntersecting) {
+    orbitStart = performance.now();
+    animateAtom(orbitStart);
+  }
+});
+let orbitFrame, orbitStart;
+function animateAtom(time) {
+  atom(time);
+  if (!reduced.matches && time - orbitStart < 4800) orbitFrame = requestAnimationFrame(animateAtom);
+}
+atom(0);
+observer.observe($("orbit"));
+
+const motifs = ["Launch", "Summit", "Desktop", "Fireworks", "Station", "Cleanup", "Repairs", "Crew"];
+let cover = 3;
+document.documentElement.style.setProperty("--prints", "url(" + window.sceneSheet + ")");
+document.documentElement.style.setProperty("--chapters", "url(" + window.chapterSheet + ")");
+for (const [index, name] of motifs.entries()) {
+  const button = document.createElement("button");
+  button.className = "print";
+  button.dataset.art = index % 4;
+  if (index >= 4) button.classList.add("extra");
+  button.title = name;
+  button.setAttribute("aria-label", name);
+  button.onclick = () => {
+    cover = index;
+    renderCard();
+  };
+  $("covers").append(button);
+}
+
+function renderCard() {
+  if (!selected) return;
+  [...$("covers").children].forEach((button, i) => button.setAttribute("aria-pressed", i === cover));
+  const canvas = $("card");
+  const tall = format() === "story";
+  $("chosen").textContent = motifs[cover];
+  $("dimensions").textContent = tall ? "1080 × 1920 px" : "1080 × 1350 px";
+  const sheet = sheets[Math.floor(cover / 4)];
+  const ready = typeReady && sheet.naturalWidth > 0;
+  $("download").disabled = !ready;
+  $("enlarge").disabled = !ready;
+  if (!ready) return;
+  const reviewers = selected.stats ? topFour(selected.stats.incoming) : [];
+  drawPoster(canvas, selected, tall, sheet, cover, reviewers);
+  const stats = selected.stats;
+  const changes = stats ? stats.added + " added, " + stats.deleted + " deleted, " +
+    stats.fixes.size + " issues fixed. Biggest CL " + (stats.largest ? "#" + stats.largest.pull.pr + " +" + stats.largest.lines : "none") +
+    ". Biggest cleanup " + (stats.cleanup ? "#" + stats.cleanup.pull.pr + " −" + stats.cleanup.lines : "none") +
+    ". Reviewers: " + reviewers.map(([user, count]) => user + " " + count).join(", ") : "";
+  canvas.setAttribute("aria-label", "@" + selected.login + ", " + selected.pulls.length + " merged PRs. " +
+    changes + ". " + months.map((month, i) => month + " " + selected.months[i]).join(", "));
+}
+
+$("enlarge").onclick = () => {
+  $("proof").src = $("card").toDataURL();
+  $("proof").alt = $("card").getAttribute("aria-label");
+  $("preview").showModal();
+};
+$("close-preview").onclick = () => $("preview").close();
+$("preview").onclick = event => {
+  if (event.target !== $("close-preview")) $("preview").close();
+};
+
+function makeScenes(author) {
+  const counts = author ? author.months : totals;
+  const peak = Math.max(...counts);
+  const leaders = counts.flatMap((value, i) => value === peak ? [new Date(2026, i, 1).toLocaleString("en", {month:"long"})] : []);
+  const peakNames = leaders.length <= 2 ? leaders.join(" and ") : leaders.length + " months";
+  const count = author ? author.pulls.length : snapshot.pulls.length;
+  const first = author?.pulls[0];
+  const latest = author?.pulls.at(-1);
+  const clean = title => title.replace(/\x60/g, "");
+  const opening = author
+    ? ["Your first merge of 2026", "#" + first.pr, dateLabel(first.date) + " · " + clean(first.title)]
+    : ["January 15, 2026", "Electron 40", "The first of six major releases this year shipped with Chromium 144 and Node.js 24."];
+  const busiest = count === 1
+    ? ["The month you joined in", leaders[0], "Your PR was one of " + totals[monthOf(first.date)] + " merged into main that month."]
+    : ["Peak activity", peakNames, leaders.length === 1 ? peak + " pull requests merged that month." : "Tied for the lead with " + peak + (peak === 1 ? " merge each." : " merges each.")];
+  let detail = count === 1 || !author
+    ? ["Behind the code", authors.size + " people", author ? "You were one of the people whose work landed in Electron this year." : "Each opened at least one pull request that merged into main."]
+    : ["Your latest merge · #" + latest.pr, dateLabel(latest.date), clean(latest.title)];
+  if (author?.stats && count > 1) {
+    const { added, deleted } = author.stats;
+    detail = ["Across your merged PRs", number.format(added + deleted) + " lines changed",
+      number.format(added) + " added and " + number.format(deleted) + " deleted."];
+  }
+  const finale = author
+    ? ["Thank you, @" + author.login, count + (count === 1 ? " merged PR" : " merged PRs"), count === 1 ? "Your change is part of Electron. Pick an illustration for your card." : "You landed changes on " + author.days.size + (author.days.size === 1 ? " day" : " different days") + " this year."]
+    : ["Electron · 2026", number.format(count) + " merges", "Six major releases, from Electron 40 to 45. Thank you for being part of this year."];
+  const chapters = [opening, busiest, detail].map(([label, title, description], artIndex) =>
+    ({ label, title, description, artIndex }));
+  if (author?.stats) {
+    const { largest, cleanup, fixes, incoming } = author.stats;
+    const change = (record, addition) => {
+      const direction = addition ? "added" : "deleted";
+      const repeat = !addition && record && largest?.pull.pr === record.pull.pr;
+      return {
+        artIndex: addition ? 4 : 5,
+        label: addition ? "Your biggest CL" : "Your biggest cleanup",
+        title: record ? number.format(record.lines) + (record.lines === 1 ? " line " : " lines ") + direction
+          : "No lines " + direction,
+        description: record ? (repeat ? "The same PR, #" : "#") + record.pull.pr + " · " + clean(record.pull.title)
+          : "Your merged PRs recorded no " + (addition ? "additions." : "deletions."),
+      };
+    };
+    const fixed = [...fixes].sort((a, b) => a - b);
+    const names = fixed.slice(0, 4).map(id => "#" + id).join(", ");
+    const reviewers = topFour(incoming);
+    chapters.push(change(largest, true), change(cleanup, false), {
+      artIndex: 6,
+      label: "Issues closed by your PRs",
+      title: fixed.length + (fixed.length === 1 ? " issue fixed" : " issues fixed"),
+      description: names ? names + (fixed.length > 4 ? " and " + (fixed.length - 4) + " more" : "")
+        : "GitHub linked no closed issues to these merges.",
+    }, {
+      artIndex: 7,
+      label: "Your review crew",
+      title: reviewers.length ? "Who helped you land it" : "No linked reviewers",
+      description: reviewers.length ? "" : "No teammate submitted a review before these PRs merged.",
+      reviewers,
+    });
+  }
+  chapters.push({label: finale[0], title: finale[1], description: finale[2], artIndex: 3});
+  return chapters;
+
+}
+
+let slides, current, elapsed, frame, lastTime, paused, personal;
+const duration = 5200;
+const bars = document.querySelector(".progress");
+const animatePrint = illustrationPlayer(art, chapterArt, $("print"));
+const effects = $("sparkles");
+const brush = effects.getContext("2d");
+effects.width = 600;
+effects.height = 900;
+
+function celebrate(t) {
+  brush.clearRect(0, 0, 600, 900);
+  for (let i = 0; i < 72; i++) {
+    const angle = i * 2.4;
+    const distance = (120 + i % 13 * 22) * (1 - (1 - t) ** 3);
+    const x = 300 + Math.cos(angle) * distance;
+    const y = 302 + Math.sin(angle) * distance + t * t * 175;
+    star(brush, x, y, (5 + i % 7) * (1 - t), [paper, gold, lilac, "#ff81a6"][i % 4]);
+  }
+}
+
+function play(author) {
+  personal = Boolean(author);
+  slides = makeScenes(author);
+  bars.replaceChildren(...slides.map(() => document.createElement("i")));
+  paused = reduced.matches;
+  if (!story.open) story.showModal();
+  showSlide(0);
+}
+
+function showSlide(index) {
+  cancelAnimationFrame(frame);
+  if (index >= slides.length) return finish();
+  current = index;
+  elapsed = 0;
+  lastTime = performance.now();
+  const final = current === slides.length - 1;
+  if (final) paused = reduced.matches;
+  for (const animation of $("scene").getAnimations({ subtree: true })) animation.cancel();
+  const { label: chapter, title: headline, description: caption, artIndex, reviewers } = slides[index];
+  story.dataset.page = artIndex;
+  $("crew").replaceChildren();
+  for (const [name, count] of reviewers ?? []) {
+    const row = element("li");
+    row.append(element("strong", "@" + name), element("span", count + (count === 1 ? " PR" : " PRs")));
+    $("crew").append(row);
+    if (!reduced.matches && !paused) {
+      row.animate([{ opacity: .35, transform: "translateX(-10px)" }, { opacity: 1, transform: "none" }],
+        {duration: 360, delay: ($("crew").childElementCount - 1) * 300, fill: "backwards"});
+    }
+  }
+  $("chapter").textContent = chapter;
+  $("headline").textContent = headline;
+  $("caption").textContent = caption;
+  $("moment").textContent = personal ? "@" + selected.login : "Electron 2026";
+  $("position").textContent = (index + 1) + " / " + slides.length;
+  $("prev").disabled = index === 0;
+  $("next").textContent = final ? (personal ? "Make my card →" : "Explore recap →") : "Next →";
+  $("skip").textContent = final ? "Replay ↻" : personal ? "Skip to card ↗" : "Skip to recap ↗";
+  $("pause").hidden = final;
+  $("pause").textContent = paused ? "Play" : "Pause";
+  brush.clearRect(0, 0, 600, 900);
+  story.scrollTop = 0;
+  if (!reduced.matches && !paused) {
+    $("headline").animate([{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0)"}], {duration:520, easing:"ease-out"});
+    $("caption").animate([{opacity:0, transform:"translateY(12px)"},{opacity:1, transform:"none"}], {duration:370, delay:200, fill:"backwards"});
+  }
+  tick(lastTime);
+}
+
+function tick(now) {
+  if (!story.open) return;
+  const final = current === slides.length - 1;
+  if (!paused && !document.hidden) elapsed += Math.min(now - lastTime, 100);
+  lastTime = now;
+  if (!final && elapsed >= duration) return showSlide(current + 1);
+  [...bars.children].forEach((bar, index) => {
+    const percent = index < current || final ? 100 : index === current ? elapsed / duration * 100 : 0;
+    bar.style.setProperty("--done", percent + "%");
+  });
+  animatePrint(slides[current].artIndex, elapsed, reduced.matches || (paused && elapsed === 0));
+  if (final && !reduced.matches && !paused) celebrate(Math.min(1, elapsed / 1900));
+  if (!paused && (!final || (!reduced.matches && elapsed < 3230))) frame = requestAnimationFrame(tick);
+}
+
+function finish() {
+  const destination = personal ? $("contributor") : $("community");
+  story.close();
+  destination.scrollIntoView();
+  destination.querySelector("h2").focus({preventScroll:true});
+  if (personal && !reduced.matches) {
+    $("card").animate([{opacity:0, transform:"translateY(30px) rotate(-3deg)"},{opacity:1,transform:"none"}],{duration:560,easing:"ease-out"});
+  }
+}
+story.onclose = () => cancelAnimationFrame(frame);
+story.oncancel = event => { event.preventDefault(); finish(); };
+$("pause").onclick = () => {
+  paused = !paused;
+  $("pause").textContent = paused ? "Play" : "Pause";
+  if (paused) {
+    // Keep the text readable even when paused during its entrance.
+    for (const animation of $("scene").getAnimations({ subtree: true })) animation.finish();
+  }
+  cancelAnimationFrame(frame);
+  lastTime = performance.now();
+  tick(lastTime);
+};
+$("skip").onclick = () => current === slides.length - 1 ? play(personal ? selected : null) : finish();
+$("next").onclick = () => showSlide(current + 1);
+$("prev").onclick = () => showSlide(current - 1);
+story.onkeydown = event => {
+  if (event.key === "ArrowRight") $("next").click();
+  if (event.key === "ArrowLeft") $("prev").click();
+};
+$("replay").onclick = () => play(selected);
+$("watch").onclick = $("community-play").onclick = () => play(null);
+restore();

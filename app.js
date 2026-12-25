@@ -675,24 +675,54 @@ let slides, current, elapsed, frame, lastTime, paused, personal;
 const duration = 5200;
 const introDuration = 1650;
 const bars = document.querySelector(".progress");
-const animatePrint = illustrationPlayer(art, chapterArt, $("print"));
-const effects = $("sparkles");
-const brush = effects.getContext("2d");
-effects.width = 600;
-effects.height = 900;
+const drawStage = storyStage($("sky-stage"), $("visual"), $("copy-block"));
+const tide = $("tide");
+let transition;
+let tideFrame;
 
-function celebrate(t) {
-  brush.clearRect(0, 0, 600, 900);
-  for (let i = 0; i < 72; i++) {
-    const angle = i * 2.4;
-    const distance = (120 + i % 13 * 22) * (1 - (1 - t) ** 3);
-    const x = 300 + Math.cos(angle) * distance;
-    const y = 302 + Math.sin(angle) * distance + t * t * 175;
-    star(brush, x, y, (5 + i % 7) * (1 - t), [paper, gold, lilac, "#ff81a6"][i % 4]);
+function stopTide() {
+  cancelAnimationFrame(tideFrame);
+  transition = null;
+  tide.hidden = true;
+}
+
+function goTo(index) {
+  if (index < 0 || index >= slides.length) return;
+  if (index === current) {
+    stopTide();
+    refreshStage();
+    return;
   }
+  if (paused || reduced.matches || elapsed < 0) {
+    stopTide();
+    showSlide(index);
+    return;
+  }
+  stopTide();
+  cancelAnimationFrame(frame);
+  transition = {index, start: performance.now(), backwards: index < current};
+  tide.hidden = false;
+  sweepScene(transition.start);
+}
+
+function sweepScene(now) {
+  if (!transition || !story.open) return;
+  const {index, start, backwards} = transition;
+  const progress = (now - start) / 720;
+  if (progress >= .5 && current !== index) showSlide(index);
+  if (progress >= 1) return stopTide();
+  drawTide(tide, palettes[slides[index].artIndex], progress, backwards);
+  tideFrame = requestAnimationFrame(sweepScene);
+}
+
+function updatePauseButton() {
+  $("pause").dataset.paused = paused;
+  $("pause").textContent = paused ? "Play" : "Pause";
+  $("pause").setAttribute("aria-label", $("pause").textContent);
 }
 
 function play(author) {
+  stopTide();
   personal = Boolean(author);
   slides = makeScenes(author);
   bars.replaceChildren(...slides.map(() => document.createElement("i")));
@@ -709,10 +739,15 @@ function showSlide(index, opening = false) {
   $("aperture").hidden = elapsed >= 0;
   lastTime = performance.now();
   const final = current === slides.length - 1;
-  if (final) paused = reduced.matches;
+
   for (const animation of $("scene").getAnimations({ subtree: true })) animation.cancel();
   const { label: chapter, title: headline, description: caption, artIndex, reviewers } = slides[index];
   story.dataset.page = artIndex;
+  story.classList.toggle("long-caption", caption.length > 96);
+  story.classList.toggle("pr-number", artIndex === 0 && headline.startsWith("#"));
+  story.classList.toggle("light", [1,2,5,7].includes(artIndex));
+  story.style.setProperty("--sky-color", palettes[artIndex][0]);
+  story.style.setProperty("--accent", palettes[artIndex][1]);
   $("crew").replaceChildren();
   for (const [name, count] of reviewers ?? []) {
     const row = element("li");
@@ -731,13 +766,13 @@ function showSlide(index, opening = false) {
   $("prev").disabled = index === 0;
   $("next").textContent = final ? (personal ? "Make my card →" : "Explore recap →") : "Next →";
   $("skip").textContent = final ? "Replay ↻" : personal ? "Skip to card ↗" : "Skip to recap ↗";
-  $("pause").hidden = final;
-  $("pause").textContent = paused ? "Play" : "Pause";
-  brush.clearRect(0, 0, 600, 900);
-  story.scrollTop = 0;
+  updatePauseButton();
+  $("scene").scrollTop = 0;
   if (!reduced.matches && !paused && elapsed >= 0) {
-    $("headline").animate([{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0)"}], {duration:520, easing:"ease-out"});
-    $("caption").animate([{opacity:0, transform:"translateY(12px)"},{opacity:1, transform:"none"}], {duration:370, delay:200, fill:"backwards"});
+    for (const [i, id] of ["chapter", "headline", "caption"].entries()) {
+      $(id).animate([{opacity:0, transform:"translateY(25px)"}, {opacity:1, transform:"none"}],
+        {duration:620, delay:100 + i * 100, easing:"cubic-bezier(.2,.7,.26,1)", fill:"backwards"});
+    }
   }
   tick(lastTime);
 }
@@ -748,41 +783,63 @@ function tick(now) {
   if (!paused && !document.hidden) elapsed += Math.min(now - lastTime, 100);
   lastTime = now;
   if (elapsed < 0) {
-    animatePrint(0, 0, false);
-    telescopeIntro($("aperture"), $("print"), 1 + elapsed / introDuration);
+    drawStage(0, 0, false);
+    telescopeIntro($("aperture"), $("visual"), 1 + elapsed / introDuration);
     if (!paused) frame = requestAnimationFrame(tick);
     return;
   }
   $("aperture").hidden = true;
-  if (!final && elapsed >= duration) return showSlide(current + 1);
+  if (!paused && !final && elapsed >= duration) return goTo(current + 1);
   [...bars.children].forEach((bar, index) => {
     const percent = index < current || final ? 100 : index === current ? elapsed / duration * 100 : 0;
     bar.style.setProperty("--done", percent + "%");
   });
-  const index = slides[current].artIndex;
-  const still = reduced.matches || (paused && elapsed === 0);
-  if (index === 8) drawObservatory($("print"), still ? 1.5 : elapsed / 1000);
-  else animatePrint(index, elapsed, still);
-  if (final && !reduced.matches && !paused) celebrate(Math.min(1, elapsed / 1900));
-  if (!paused && (!final || (!reduced.matches && elapsed < 3230))) frame = requestAnimationFrame(tick);
+  paintScene();
+  if (!paused && !document.hidden && !(final && reduced.matches)) frame = requestAnimationFrame(tick);
 }
 
+function paintScene() {
+  const still = reduced.matches || (paused && elapsed === 0);
+  drawStage(slides[current].artIndex, Math.max(0, elapsed), still);
+}
+
+function refreshStage() {
+  if (!story.open || document.hidden) return;
+  cancelAnimationFrame(frame);
+  if (transition && current !== transition.index) return;
+  lastTime = performance.now();
+  tick(lastTime);
+}
+window.addEventListener("resize", refreshStage);
+document.addEventListener("visibilitychange", refreshStage);
+$("scene").addEventListener("scroll", () => {
+  if (story.open && paused) paintScene();
+});
+
 function finish() {
+  stopTide();
+  cancelAnimationFrame(frame);
   const destination = personal ? $("contributor") : $("community");
   story.close();
   $("aperture").hidden = true;
   destination.scrollIntoView();
   destination.querySelector("h2").focus({preventScroll:true});
   if (personal && !reduced.matches) {
-    $("card").animate([{opacity:0, transform:"translateY(30px) rotate(-3deg)"},{opacity:1,transform:"none"}],{duration:560,easing:"ease-out"});
+    $("card").animate([{opacity:.4, transform:"translateY(18px)"},{opacity:1,transform:"none"}],
+      {duration:600,easing:"ease-out"});
   }
 }
-story.onclose = () => cancelAnimationFrame(frame);
+story.onclose = () => {
+  if (story.open) return;
+  stopTide();
+  cancelAnimationFrame(frame);
+};
 story.oncancel = event => { event.preventDefault(); finish(); };
 $("pause").onclick = () => {
-  if (elapsed < 0) elapsed = 0;
+  stopTide();
+  if (elapsed < 0) elapsed = 1;
   paused = !paused;
-  $("pause").textContent = paused ? "Play" : "Pause";
+  updatePauseButton();
   if (paused) {
     // Keep the text readable even when paused during its entrance.
     for (const animation of $("scene").getAnimations({ subtree: true })) animation.finish();
@@ -792,11 +849,16 @@ $("pause").onclick = () => {
   tick(lastTime);
 };
 $("skip").onclick = () => current === slides.length - 1 ? play(personal ? selected : null) : finish();
-$("next").onclick = () => showSlide(current + 1);
-$("prev").onclick = () => showSlide(current - 1);
+function move(direction) {
+  const index = (transition?.index ?? current) + direction;
+  if (index === slides.length && current === slides.length - 1) finish();
+  else goTo(index);
+}
+$("next").onclick = () => move(1);
+$("prev").onclick = () => move(-1);
 story.onkeydown = event => {
-  if (event.key === "ArrowRight") $("next").click();
-  if (event.key === "ArrowLeft") $("prev").click();
+  if (event.key === "ArrowRight") move(1);
+  if (event.key === "ArrowLeft") move(-1);
 };
 $("replay").onclick = () => play(selected);
 $("watch").onclick = $("community-play").onclick = () => play(null);

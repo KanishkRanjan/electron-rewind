@@ -54,52 +54,21 @@ function illustrationPlayer(sheet, chapters, canvas) {
       }
     }
     sprite.putImageData(pixels, 0, 0);
-    replaceInk(panels[0], "M212 266L251 149L414 82L567 8L605 32L496 273L360 368L310 306L256 316Z", 333, 2, 63, 53);
-    // Round off the smoke bank below the departing engine.
-    for (const [x, y, r] of [[247, 355, 55], [303, 375, 52], [201, 348, 42]]) {
-      const clouds = panels[0];
-      clouds.save();
-      clouds.beginPath();
-      clouds.arc(x, y, r, 0, 2 * Math.PI);
-      clouds.clip();
-      clouds.drawImage(sheet, 4, 395, 125, 125, x - r, y - r, 2 * r, 2 * r);
-      clouds.restore();
-    }
     const flagPath = "M324 62 L453 62 L467 71 L467 138 L324 138 Z";
     flag = cut(panels[1], flagPath);
     replaceInk(panels[1], flagPath, 213, 92, 46, 34);
-    foreground = cut(panels[3], "M0 627V450L165 447L196 327L224 311L269 332L298 306L337 298L358 314L410 295L423 348L402 400L415 465L627 507V627Z");
-    replaceInk(panels[3], "M0 0H627V510L408 476L148 464L0 451Z", 272, 256, 35, 33);
-  }
-
-  function launch(t) {
-    // Travel along the axis of the nose cone, then clear the frame.
-    const lift = limit(t / 2.5);
-    const offset = 170 * (1 - ease(lift)) - 395 * limit((t - 3.35) / 1.75) ** 2;
-    ctx.save();
-    ctx.translate(-offset, offset);
-    ctx.translate(364, 229);
-    ctx.rotate(Math.PI / 4);
-    const length = 267 + 16 * Math.sin(t * 31) - offset * 1.36;
-    for (const [width, color] of [[23, "#ff729a"], [16, "#ffda84"], [9, "#fff6cf"]]) {
-      ctx.beginPath();
-      ctx.moveTo(-width, -27);
-      ctx.lineTo(0, length * (.8 + width / 170));
-      ctx.lineTo(width, -27);
-      ctx.fillStyle = color;
-      ctx.fill();
+    // Keep the printed astronaut, including the dark visor and boots.
+    foreground = cut(panels[3], "M201 313L208 298L237 299L244 326L263 345L271 351L265 316L294 301L326 303L336 329L324 352L357 332L369 306L394 306L398 326L336 387L330 420L352 538L313 538L299 444L292 444L272 538L227 538L256 422L256 390Z");
+    const figure = foreground.getContext("2d");
+    const data = figure.getImageData(0, 0, size, size);
+    for (let y = 296; y < 469; y++) {
+      for (let x = 200; x < 400; x++) {
+        if (x > 282 && x < 324 && y > 315 && y < 353) continue;
+        const index = (y * size + x) * 4;
+        if (data.data[index] < 101) data.data[index + 3] = 0;
+      }
     }
-    ctx.restore();
-    ctx.drawImage(ship, -offset, offset);
-    for (let i = 0; i < 19; i++) {
-      const age = (t * .8 + i / 19) % 1;
-      ctx.fillStyle = i % 2 ? "#ffd5c9" : "#ff8dae";
-      ctx.globalAlpha = .7 * (1 - age);
-      ctx.beginPath();
-      ctx.arc(92 + i % 5 * 36 - 100 * age, 390 + i % 4 * 43 - age * 110, 8 + 30 * age, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    figure.putImageData(data, 0, 0);
   }
 
   function wave(t) {
@@ -131,34 +100,6 @@ function illustrationPlayer(sheet, chapters, canvas) {
       ctx.fillRect(208, 119 + ((t - 1.3) * 166) % 330, 300, 19);
     }
     ctx.restore();
-  }
-
-  function fireworks(t) {
-    const bursts = [[303,109,0,135], [94,211,.41,87], [523,172,.75,102], [405,229,1.24,66], [162,74,1.62,73]];
-    bursts.forEach(([x, y, delay, radius], index) => {
-      const age = (t - delay) / 1.66;
-      if (age < 0 || age > 1) return;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.strokeStyle = ["#ffe185", "#ff9257", "#fc779b"][index % 3];
-      ctx.globalAlpha = Math.min(1, 2.5 * (1 - age));
-      ctx.lineCap = "round";
-      for (let i = 0; i < 30; i++) {
-        ctx.rotate(Math.PI / 15);
-        const outer = radius * ease(age * 1.25) * (i % 2 ? .66 : 1);
-        ctx.lineWidth = Math.max(1, 8 * (1 - age));
-        ctx.beginPath();
-        ctx.moveTo(outer * age, 0);
-        ctx.lineTo(outer, 0);
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-    ctx.drawImage(foreground, 0, 0);
-    // Let the final bursts settle into the original full-bleed print.
-    ctx.globalAlpha = ease((t - 1.78) / 1.35);
-    ctx.drawImage(sheet, size, size, size, size, 0, 0, size, size);
-    ctx.globalAlpha = 1;
   }
 
   // The second set uses independent pieces of the same printed artwork.
@@ -296,11 +237,13 @@ function illustrationPlayer(sheet, chapters, canvas) {
     ctx.globalAlpha = 1;
   }
 
-  const render = [launch, wave, boot, fireworks, dock, sweep, repair, signal];
+  const render = [null, wave, boot, null, dock, sweep, repair, signal];
   return (index, milliseconds, still) => {
     const source = index < 4 ? sheet : chapters;
     if (!sheet.naturalWidth || !source.naturalWidth) return;
     prepare();
+    if (index === 0) return ship;
+    if (index === 3) return foreground;
     if (index >= 4) prepareChapters();
     ctx.save();
     ctx.translate(-3, -3);
@@ -313,5 +256,6 @@ function illustrationPlayer(sheet, chapters, canvas) {
       render[index](milliseconds / 1000);
     }
     ctx.restore();
+    return canvas;
   };
 }

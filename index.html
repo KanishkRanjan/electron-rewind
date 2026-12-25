@@ -103,6 +103,23 @@
         <div><strong id="pr-count">—</strong><span>PRs merged into main</span></div>
         <div><strong id="author-count">—</strong><span>Human PR authors</span></div>
       </div>
+      <section id="leaderboard" aria-labelledby="leaders-title">
+        <div class="board-head">
+          <h3 id="leaders-title">Leaderboard</h3>
+          <input type="search" id="find-person" aria-label="Filter by GitHub username" placeholder="Find a contributor" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="board-row board-labels">
+          <span>Rank</span><span>Contributor</span>
+          <button id="by-merges" aria-pressed="true">Merged PRs</button>
+          <button id="by-reviews" aria-pressed="false">Reviews given</button>
+          <span></span>
+        </div>
+        <ol id="leaders"></ol>
+        <div class="board-foot">
+          <span class="hint" id="board-status" role="status"></span>
+          <button id="show-more" class="text">Show more ↓</button>
+        </div>
+      </section>
       <div class="community-grid">
         <article class="panel">
           <div class="panel-head"><h3>Stable releases</h3><a href="https://releases.electronjs.org/schedule">Release schedule ↗</a></div>
@@ -129,10 +146,10 @@
     <section id="method" class="wrap section methodology" aria-labelledby="method-title">
       <p class="eyebrow">METHODOLOGY</p><h2 id="method-title">What counts</h2>
       <p>The recap uses public pull-request records from <a href="https://github.com/electron/electron">electron/electron</a>. A pull request counts if it merged into <code>main</code> in 2026 by the snapshot cutoff. Dates use UTC. Release-branch backports are outside this scope.</p>
-      <p>Community PR totals include automation. The human-author total and personal cards count GitHub user accounts and exclude bot accounts. Merge rank compares PR openers by total merges. People with the same total share the same rank. Active months are months in which at least one of their PRs merged.</p>
+      <p>Community PR totals include automation. The leaderboard and personal cards exclude bot accounts. Select a column to rank contributors by merges or reviews given. Merge rank compares PR openers by total merges. People with the same total share the same rank. Active months are months in which at least one of their PRs merged.</p>
       <p>Lines changed are additions plus deletions reported by GitHub for each merged PR, including generated files. The biggest addition and cleanup are ranked separately. Ties go to the earliest merge day, then the lowest PR number.</p>
       <p>Filed issues were opened in this repository in 2026. Fixed issues are distinct issues GitHub linked for closure to your merged PRs and recorded as closed between the merge and the cutoff.</p>
-      <p>Review totals include each GitHub review submitted before merge, including comment-only reviews. They exclude self-reviews and bot reviewers. Teammate lists count distinct PRs per person and exclude bot authors. Maintainer credits use the active <a id="roster" href="https://github.com/electron/governance">Electron working group rosters</a> at snapshot refresh.</p>
+      <p>Review totals include each GitHub review submitted before merge, including comment-only reviews. They exclude self-reviews and bot reviewers. For reviewers without merges, charts group reviewed PRs by merge month. Teammate lists count distinct PRs per person and exclude bot authors. Maintainer credits use the active <a id="roster" href="https://github.com/electron/governance">Electron working group rosters</a> at snapshot refresh.</p>
       <p>Lookup runs in your browser using the bundled snapshot. A shared link encodes the GitHub username.</p>
     </section>
   </main>

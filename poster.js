@@ -1,4 +1,4 @@
-// Draw at export resolution. The editor, enlarged proof and PNG share one canvas.
+// The preview and both PNG formats use the same print-resolution canvas.
 function drawPoster(canvas, author, tall, sheet, cover, reviewers) {
   const height = tall ? 1920 : 1350;
   canvas.height = height;
@@ -9,160 +9,193 @@ function drawPoster(canvas, author, tall, sheet, cover, reviewers) {
   const yellow = "#ffcf78";
   const violet = "#c9aff6";
   const accent = [pink, "#ffaa78", violet, yellow, "#89d9bf", "#abebc9", "#ff9b84", "#bbb6fe"][cover];
-  const dark = "#492441";
   const display = "Barlow, Impact, sans-serif";
   const { stats, pulls, days } = author;
-  const inset = 28;
-  const left = 66;
+  const reviewOnly = !pulls.length;
+  const left = 62;
   const right = 1080 - left;
-  const top = tall ? 143 : 111;
-  const side = tall ? 584 : 480;
-  const seam = top + side;
-  const metrics = seam + (tall ? 177 : 130);
-  const notes = metrics + (tall ? 154 : 99);
-  const graph = tall ? 1415 : 1070;
-  const center = (inset + side + 1080 - inset) / 2;
-  const max = Math.max(...author.months);
+  const horizon = tall ? 714 : 520;
   const formatNumber = n => n.toLocaleString("en-US");
 
-  function rect(x, y, w, h, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  }
   function type(value, x, y, size, color = plum, face = display, align = "left", width = 960, weight = 800) {
     ctx.font = weight + " " + size + "px " + face;
     ctx.textAlign = align;
     ctx.fillStyle = color;
     ctx.fillText(String(value), x, y, width);
   }
-  function label(value, x, y, size = 24, color = dark, align = "left", width = 450) {
+  function label(value, x, y, size = 24, color = plum, align = "left", width = 450) {
     type(value, x, y, size, color, "monospace", align, width, 700);
   }
-  function rule(y, x1 = left, x2 = right) {
-    rect(x1, y, x2 - x1, 2, "#43153355");
-  }
-  function line(x1, y1, x2, y2, color, thickness) {
+  function ellipse(rx, ry, color, thickness, start = 0, end = Math.PI * 2) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, start, end);
     ctx.strokeStyle = color;
     ctx.lineWidth = thickness;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
     ctx.stroke();
   }
-  rect(0, 0, 1080, height, plum);
-  rect(inset, top, 1080 - inset * 2, graph - top, cream);
-  const cy = top / 2;
+
+  // A curved paper edge follows the orbit, with three narrow bands of ink.
+  ctx.fillStyle = plum;
+  ctx.fillRect(0, 0, 1080, height);
+  for (const [offset, color] of [[-35, "#f57c92"], [-23, yellow], [-11, "#b5a2ef"], [0, cream]]) {
+    const base = horizon + offset;
+    ctx.beginPath();
+    ctx.moveTo(0, base);
+    ctx.bezierCurveTo(390, base + 117, 731, base - 150, 1080, base - 37);
+    ctx.lineTo(1080, height);
+    ctx.lineTo(0, height);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  const mast = tall ? 102 : 65;
   ctx.save();
-  ctx.translate(83, cy);
+  ctx.translate(left + 36, mast);
   ctx.rotate(-.19);
   for (const color of [yellow, pink, violet]) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3.6;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 36, 13, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ellipse(36, 13, color, 3.6);
     ctx.rotate(Math.PI / 3);
   }
   star(ctx, 0, 0, 8, cream);
   ctx.restore();
-  type("Electron Rewind", 140, cy + 19, 54, cream, "Georgia", "left", 658, "italic bold");
-  for (let i = 0; i < 3; i++) {
-    const x = 785 + i * 26;
-    line(x, cy + 23, x + 24, cy - 23, [pink, violet, yellow][i], 16);
-  }
-  type("2026", 1034, cy + 24, 68, accent, display, "right");
+  type("Electron Rewind", left + 95, mast + 17, 53, cream, "Georgia", "left", 534, "italic bold");
+  label("2 0 2 6", right, mast + 10, 32, accent, "right");
 
+  const planet = tall ? 229 : 202;
+  const cx = tall ? 778 : 792;
+  const cy = tall ? 407 : 287;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-.42);
+  const orbit = tall ? 312 : 294;
+  ellipse(orbit, planet * .42, accent, 3);
+  ellipse(orbit - 11, planet * .48, cream, 1.5);
+  star(ctx, -orbit * .94, planet * .14, 22, yellow);
+  point(ctx, orbit * .96, -planet * .12, 7, cream);
+  ctx.rotate(.42);
+  point(ctx, 0, 0, planet + 6, plum);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, planet, 0, Math.PI * 2);
+  ctx.clip();
   const half = sheet.naturalWidth / 2;
   const cell = cover % 4;
-  ctx.drawImage(sheet, (cell % 2) * half + 3, Math.floor(cell / 2) * half + 3,
-    half - 6, half - 6, inset, top, side, side);
-  const panelStart = inset + side;
-  const panelWidth = 1080 - inset - panelStart;
-  const middle = top + side * .35;
-  type(formatNumber(pulls.length), center, middle, tall ? 225 : 196, plum, display, "center", panelWidth - 38);
-  label(pulls.length === 1 ? "MERGED PR" : "MERGED PRs", center, middle + 43, 30, plum, "center");
-  const divider = middle + (tall ? 76 : 65);
-  rule(divider, panelStart + 30, 1052 - 30);
-  const measures = [[days.size, days.size === 1 ? "active day" : "active days"],
-    [stats?.fixes.size ?? 0, stats?.fixes.size === 1 ? "issue fixed" : "issues fixed"],
-    [stats?.given ?? 0, "reviews given"], [stats?.received ?? 0, "reviews received"]];
-  const column = panelWidth / 2;
-  const rowHeight = (seam - divider) / 2;
-  rect(center, divider + 14, 2, seam - divider - 28, "#43153355");
-  rule(divider + rowHeight, panelStart + 30, 1022);
-  measures.forEach(([amount, name], index) => {
-    const x = panelStart + column * (index % 2 + .5);
-    const y = divider + rowHeight * (Math.floor(index / 2) + .6);
-    type(formatNumber(amount), x, y, tall ? 83 : 69, plum, display, "center", column - 20);
-    type(name, x, y + (tall ? 34 : 28), 26, plum, "Arial", "center", column - 22, 700);
-  });
-
-  rect(inset, seam, 1024, metrics - seam, accent);
-  const nameY = (seam + metrics) / 2;
-  const handle = "@" + author.login;
-  const nameSize = tall ? 110 : 98;
-  ctx.font = "800 " + nameSize + "px " + display;
-  const fitted = Math.min(nameSize, 697 / ctx.measureText(handle).width * nameSize);
-  type(handle, left, nameY + fitted * .34, fitted, plum, display, "left", 697);
-  ctx.save();
-  ctx.setLineDash([9, 8]);
-  line(791, seam, 791, metrics, plum, 2);
+  ctx.drawImage(sheet, (cell % 2) * half + 4, Math.floor(cell / 2) * half + 4,
+    half - 8, half - 8, -planet, -planet, planet * 2, planet * 2);
   ctx.restore();
-  label("MERGE RANK", 920, nameY - (tall ? 30 : 22), 23, plum, "center");
-  type("#" + author.rank, 920, nameY + (tall ? 56 : 45), tall ? 94 : 74, plum, display, "center", 194);
-  for (const x of [inset, 1080 - inset]) point(ctx, x, nameY, 20, plum);
+  ellipse(planet, planet, cream, 3);
+  ctx.restore();
+  star(ctx, 578, mast + 41, 15, accent);
+  star(ctx, 522, cy - 51, 9, cream);
+  star(ctx, 469, cy + 25, 18, yellow);
+  star(ctx, 1015, cy - 167, 13, cream);
 
-  const deltaY = (metrics + notes) / 2;
-  if (stats) {
-    const pairs = [["+" + formatNumber(stats.added), "lines added", "#146251"],
-      ["−" + formatNumber(stats.deleted), "lines deleted", "#a8274b"]];
-    pairs.forEach(([value, caption, color], i) => {
-      const x = left + i * 499;
-      const fontSize = tall ? 72 : 60;
-      type(value, x, deltaY + 18, fontSize, color, display, "left", 263);
-      const advance = Math.min(ctx.measureText(value).width, 263);
-      type(caption, x + advance + 14, deltaY + 15, 29, plum, "Arial", "left", 183, 700);
-    });
-  }
-  rule(notes);
-  const y = notes + (tall ? 58 : 42);
-  const interval = tall ? 57 : 40;
-  rect(518, notes + 22, 2, graph - notes - 44, "#43153355");
-  const records = [["BIGGEST CL", stats?.largest, "+"], ["BIGGEST CLEANUP", stats?.cleanup, "−"]];
-  records.forEach(([caption, record, sign], i) => {
-    const row = y + i * (tall ? 149 : 105);
-    label(caption, left, row, 24);
-    const value = record ? "#" + record.pull.pr : "—";
-    type(value, left, row + interval + 11, tall ? 62 : 49);
-    if (record) type(sign + formatNumber(record.lines), 480, row + interval + 11, tall ? 53 : 44,
-      i ? "#a8274b" : "#146251", display, "right", 192);
+  const handle = "@" + author.login;
+  const handleSize = tall ? 91 : 84;
+  ctx.font = "800 " + handleSize + "px " + display;
+  const fitted = Math.min(handleSize, Math.max(44, 475 / ctx.measureText(handle).width * handleSize));
+  type(handle, left, tall ? 245 : 178, fitted, accent, display, "left", 475);
+  const score = reviewOnly ? stats.given : pulls.length;
+  const scoreLabel = reviewOnly ? (score === 1 ? "review given" : "reviews given") :
+    (score === 1 ? "merged PR" : "merged PRs");
+  type(formatNumber(score), left - 6, horizon - 125, tall ? 370 : 253, cream, display, "left", 390);
+  type(scoreLabel, left, horizon - 56, 54, cream, "Georgia", "left", 405, "italic");
+
+  // A round ink stamp straddles the illustration and the paper.
+  ctx.save();
+  // Leave the fourth astronaut visible on the crew cover.
+  ctx.translate(cover === 7 ? 596 : 908, horizon - 71);
+  ctx.rotate(cover === 7 ? -.12 : .12);
+  point(ctx, 0, 0, 108, plum);
+  point(ctx, 0, 0, 101, accent);
+  ellipse(92, 92, plum, 2);
+  label(reviewOnly ? "REVIEW" : "MERGE", 0, -43, 21, plum, "center");
+  type("#" + (reviewOnly ? author.reviewRank : author.rank), 0, 29, 84, plum, display, "center", 145);
+  label("RANK", 0, 62, 21, plum, "center");
+  ctx.restore();
+
+  const active = author.months.filter(Boolean).length;
+  const measures = reviewOnly ? [
+    [stats.reviewed, stats.reviewed === 1 ? "PR reviewed" : "PRs reviewed"],
+    [active, active === 1 ? "merge month" : "merge months"],
+    [stats.filed.length, stats.filed.length === 1 ? "issue filed" : "issues filed"],
+  ] : [
+    [days.size, days.size === 1 ? "active day" : "active days"],
+    [stats?.fixes.size ?? 0, stats?.fixes.size === 1 ? "issue fixed" : "issues fixed"],
+    [stats?.given ?? 0, "reviews given"], [stats?.received ?? 0, "reviews received"],
+  ];
+  const metricY = horizon + (tall ? 187 : 134);
+  const column = (right - left + 36) / measures.length;
+  measures.forEach(([amount, name], index) => {
+    const x = left - 18 + column * (index + .5);
+    type(formatNumber(amount), x, metricY, tall ? 116 : 94, plum, display, "center", column - 40);
+    type(name, x, metricY + (tall ? 46 : 36), tall ? 31 : 27, plum, "Arial", "center", column - 24, 700);
+    if (index) star(ctx, x - column / 2, metricY - 17, 10, "#b04d64");
   });
-  label("TOP REVIEWERS", 555, y, 24);
-  label("PRs", right, y, 24, dark, "right");
-  if (!reviewers.length) type("No recorded reviews", 555, y + interval + 7, 29, dark, "Arial");
+
+  const detailY = reviewOnly ? (tall ? 1095 : 792) : (tall ? 1145 : 849);
+  const interval = tall ? 59 : 40;
+  const green = "#176551";
+  const red = "#ad3156";
+  const muted = "#77445b";
+  if (!reviewOnly && stats) {
+    const pairs = [["+" + formatNumber(stats.added), "lines added", green],
+      ["−" + formatNumber(stats.deleted), "lines deleted", red]];
+    pairs.forEach(([value, caption, color], i) => {
+      const x = left + i * 500;
+      const baseline = detailY - (tall ? 90 : 64);
+      type(value, x, baseline, tall ? 91 : 70, color, display, "left", 266);
+      const advance = Math.min(ctx.measureText(value).width, 266);
+      type(caption, x + advance + 16, baseline - 4, tall ? 35 : 30, color, "Georgia", "left", 175, "italic");
+    });
+    const records = [["BIGGEST CL", stats.largest, "+"], ["BIGGEST CLEANUP", stats.cleanup, "−"]];
+    records.forEach(([caption, record, sign], i) => {
+      const row = detailY + i * (tall ? 151 : 107);
+      label(caption, left, row, 25, muted);
+      type(record ? "#" + record.pull.pr : "—", left, row + interval + 12, tall ? 69 : 54);
+      if (record) type(sign + formatNumber(record.lines), 471, row + interval + 12, tall ? 55 : 46,
+        i ? red : green, display, "right", 195);
+    });
+  } else if (reviewOnly) {
+    const latest = author.reviews.at(-1);
+    label("LATEST MERGE YOU REVIEWED", left, detailY, 24, muted, "left", 430);
+    type("#" + latest.pr, left, detailY + interval * 2, tall ? 100 : 80);
+    type(dateLabel(latest.date), left, detailY + interval * 3 + 10, 35, muted, "Georgia", "left", 430, "italic");
+  }
+
+  const teamX = 562;
+  label(reviewOnly ? "AUTHORS YOU REVIEWED" : "TOP REVIEWERS", teamX, detailY, 25, muted);
+  label("PRs", right, detailY, 24, muted, "right");
+  if (!reviewers.length) type(reviewOnly ? "No human authors" : "No recorded reviews", teamX, detailY + interval + 7, 29, muted, "Arial");
   for (const [i, [name, total]] of reviewers.entries()) {
-    const row = y + (i + 1) * interval + 7;
-    type("@" + name, 555, row, tall ? 35 : 31, plum, "Arial", "left", 375, 700);
+    const row = detailY + (i + 1) * interval + 7;
+    type("@" + name, teamX, row, tall ? 37 : 31, plum, "Arial", "left", 375, 700);
     label(total, right, row, tall ? 32 : 28, plum, "right");
   }
 
-  const footer = height - (tall ? 93 : 66);
-  label("MONTHLY MERGES", left, graph + (tall ? 62 : 42), 25, cream);
-  const active = author.months.filter(Boolean).length;
-  label(active + (active === 1 ? " ACTIVE MONTH" : " ACTIVE MONTHS"), right,
-    graph + (tall ? 62 : 42), 23, accent, "right");
-  const baseline = footer - (tall ? 77 : 49);
-  const spacing = (right - left) / 12;
-  author.months.forEach((value, i) => {
-    const x = left + (i + .5) * spacing;
-    const color = value === max ? yellow : violet;
-    const bar = value ? Math.max(7, value / max * (tall ? 205 : 72)) : 3;
-    rect(x - 23, baseline - bar, 46, bar, value ? color : "#906b89");
-    if (value) label(value, x, baseline - bar - 10, 24, cream, "center");
-    label(months[i], x, baseline + 32, 22, value === max ? yellow : cream, "center");
+  // Connect monthly values as a constellation and mark each peak with a star.
+  const graph = tall ? 1510 : 1095;
+  const baseline = height - (tall ? 182 : 132);
+  label(reviewOnly ? "PRs BY MERGE MONTH" : "MONTHLY MERGES", left, graph, 25, muted);
+  label(active + (active === 1 ? " ACTIVE MONTH" : " ACTIVE MONTHS"), right, graph, 23, muted, "right");
+  const max = Math.max(...author.months, 1);
+  const spacing = (right - left) / 11;
+  const points = author.months.map((value, i) => [left + i * spacing, baseline - value / max * (tall ? 140 : 58)]);
+  ctx.beginPath();
+  for (const [x,y] of points) ctx.lineTo(x,y);
+  ctx.strokeStyle = "#ad7893";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  points.forEach(([x,y], i) => {
+    const value = author.months[i];
+    const peak = value === max;
+    point(ctx, x, y, peak ? 17 : 10, cream);
+    if (peak) star(ctx, x, y, 19, red, 6);
+    else point(ctx, x, y, value ? 8 : 5, value ? plum : "#ad7893");
+    if (value) label(value, x, y - 23, 25, peak ? red : plum, "center");
+    label(months[i], x, baseline + 43, 22, peak ? red : plum, "center");
   });
-  line(left, footer, right, footer, "#a780a3", 1);
-  label("electron/electron", left, footer + (tall ? 56 : 39), 22, cream);
-  label("THROUGH " + dateLabel(snapshot.cutoff).toUpperCase(), right,
-    footer + (tall ? 56 : 39), 22, cream, "right");
+  const footer = height - (tall ? 61 : 31);
+  label("electron/electron", left, footer, 23, muted);
+  star(ctx, 540, footer - 8, 15, red);
+  label("THROUGH " + dateLabel(snapshot.cutoff).toUpperCase(), right, footer, 22, muted, "right");
 }

@@ -19,6 +19,7 @@ const sheets = [art, chapterArt];
 
 const authors = new Map();
 const handles = new Map();
+const reviewersByLogin = new Map();
 const maintainers = new Set(snapshot?.governance?.members);
 const isMaintainer = login => maintainers.has(login.toLowerCase());
 const reviewLabel = count => number.format(count) + (count === 1 ? " review" : " reviews");
@@ -37,6 +38,45 @@ for (const [pr, title, date, id, login, type] of snapshot?.pulls ?? []) {
   handles.set(login.toLowerCase(), author);
 }
 
+// Index reviews once so the story, leaderboard and export use the same totals.
+for (const [pr, title, date, , login, type] of snapshot?.pulls ?? []) {
+  const details = snapshot.details?.[pr];
+  if (!details) continue;
+  const [, , reviewers, , counts] = details;
+  for (const [index, name] of reviewers.entries()) {
+    const key = name.toLowerCase();
+    if (key === login?.toLowerCase() || key.endsWith("[bot]")) continue;
+    if (!reviewersByLogin.has(key)) {
+      const person = handles.get(key) ?? {login: name, pulls: [], months: Array(12).fill(0), days: new Set()};
+      person.reviews = [];
+      person.given = 0;
+      reviewersByLogin.set(key, person);
+      handles.set(key, person);
+    }
+    const person = reviewersByLogin.get(key);
+    const count = counts?.[index] ?? 1;
+    person.given += count;
+    person.reviews.push({pr, title, date, login, type, count});
+    if (!person.pulls.length) {
+      person.months[monthOf(date)]++;
+      person.days.add(date);
+    }
+  }
+}
+
+function rankPeople(people, score, key) {
+  const ordered = [...people].sort((a, b) => score(b) - score(a) || a.login.localeCompare(b.login));
+  let rank = 0;
+  for (const [index, person] of ordered.entries()) {
+    if (!index || score(person) !== score(ordered[index - 1])) rank = index + 1;
+    person[key] = rank;
+  }
+  return ordered;
+}
+
+const mergeLeaders = rankPeople(authors.values(), person => person.pulls.length, "rank");
+const reviewLeaders = rankPeople(reviewersByLogin.values(), person => person.given, "reviewRank");
+
 if (snapshot) {
   $("cutoff").textContent = "Through " + dateLabel(snapshot.cutoff) + " · UTC";
   $("pr-count").textContent = number.format(snapshot.pulls.length);
@@ -52,24 +92,12 @@ if (snapshot) {
     $("activity").append(row);
   }
 
-  const ordered = [...authors.values()].sort((a, b) => b.pulls.length - a.pulls.length);
-  let rank = 0;
-  for (const [index, author] of ordered.entries()) {
-    if (author.pulls.length !== ordered[index - 1]?.pulls.length) rank = index + 1;
-    author.rank = rank;
-  }
   if (snapshot.governance) $("roster").href += "/tree/" + snapshot.governance.revision;
-  if (ordered.length) $("examples").append("Try ");
-  for (const [index, author] of ordered.slice(0, 2).entries()) {
+  if (mergeLeaders.length) $("examples").append("Try ");
+  for (const [index, author] of mergeLeaders.slice(0, 2).entries()) {
     if (index) $("examples").append(" · ");
-    const link = document.createElement("a");
+    const link = rewindLink(author);
     link.textContent = "@" + author.login;
-    link.href = cardURL(author.login);
-    link.addEventListener("click", (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      lookup(author.login, true);
-    });
     $("examples").append(link);
   }
 } else {
@@ -82,6 +110,70 @@ function cardURL(login) {
   url.hash = "contributor";
   return url;
 }
+
+function rewindLink(person) {
+  const link = element("a");
+  link.href = cardURL(person.login);
+  link.addEventListener("click", event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    lookup(person.login, true);
+  });
+  return link;
+}
+
+let sortReviews = false;
+let visibleRanks = 10;
+let matchCount = 0;
+function showLeaders() {
+  const query = $("find-person").value.trim().replace(/^@/, "").toLowerCase();
+  const people = sortReviews ? reviewLeaders : mergeLeaders;
+  const matches = people.filter(person => person.login.toLowerCase().includes(query));
+  matchCount = matches.length;
+  $("by-merges").setAttribute("aria-pressed", !sortReviews);
+  $("by-reviews").setAttribute("aria-pressed", sortReviews);
+  $("leaderboard").classList.toggle("reviews", sortReviews);
+  const list = $("leaders");
+  list.replaceChildren();
+  for (const person of matches.slice(0, visibleRanks)) {
+    const rank = sortReviews ? person.reviewRank : person.rank;
+    const item = element("li");
+    const link = rewindLink(person);
+    link.className = "board-row";
+    link.setAttribute("aria-label", "Play @" + person.login + "’s Rewind, rank " + rank + ", " +
+      person.pulls.length + " merged PRs, " + reviewLabel(person.given ?? 0) + " given");
+    if (rank <= 3) link.classList.add("place-" + rank);
+    const arrow = element("span", "▶");
+    arrow.setAttribute("aria-hidden", "true");
+    link.append(element("span", "#" + rank), element("strong", "@" + person.login),
+      element("span", number.format(person.pulls.length)), element("span", number.format(person.given ?? 0)), arrow);
+    item.append(link);
+    list.append(item);
+  }
+  const noun = sortReviews ? "reviewer" : "author";
+  const status = matches.length ? list.childElementCount + " of " + matches.length + " " + noun +
+    (matches.length === 1 ? "" : "s") + " · Bots excluded" : "No matching " + noun + "s.";
+  $("board-status").textContent = status;
+  $("show-more").hidden = matches.length <= 10;
+  $("show-more").textContent = visibleRanks >= matches.length ? "Show fewer ↑" : "Show more ↓";
+}
+
+function resetBoard(reviews) {
+  visibleRanks = 10;
+  sortReviews = reviews;
+  showLeaders();
+}
+$("by-merges").onclick = () => resetBoard(false);
+$("by-reviews").onclick = () => resetBoard(true);
+$("find-person").oninput = () => resetBoard(sortReviews);
+$("show-more").onclick = () => {
+  const previous = visibleRanks;
+  visibleRanks = visibleRanks >= matchCount ? 10 : visibleRanks + 10;
+  showLeaders();
+  const next = $("leaders").children[visibleRanks === 10 ? 0 : previous];
+  next?.firstElementChild.focus();
+};
+showLeaders();
 
 function parseHandle(raw) {
   let value = raw.trim().replace(/^@/, "");
@@ -102,7 +194,7 @@ function summarize(author) {
   const result = {
     added: 0, deleted: 0, fixes: new Set(),
     filed: snapshot.filed[author.login.toLowerCase()] ?? [],
-    given: 0, received: 0, maintained: 0, reviewed: 0,
+    given: author.given ?? 0, received: 0, maintained: 0, reviewed: author.reviews?.length ?? 0,
     incoming: new Map(), outgoing: new Map(),
   };
   const bump = (map, login) => map.set(login, (map.get(login) ?? 0) + 1);
@@ -122,13 +214,7 @@ function summarize(author) {
     }
     if (maintainerReviewed) result.maintained++;
   }
-  for (const [pr, , , , login, type] of snapshot.pulls) {
-    if (login?.toLowerCase() === author.login.toLowerCase()) continue;
-    const [, , reviewers, , counts] = snapshot.details[pr];
-    const index = reviewers.findIndex(name => name.toLowerCase() === author.login.toLowerCase());
-    if (index < 0) continue;
-    result.given += counts?.[index] ?? 1;
-    result.reviewed++;
+  for (const {login, type} of author.reviews ?? []) {
     if (type === "User" && login) bump(result.outgoing, login);
   }
   return result;
@@ -156,9 +242,12 @@ function showMetrics(author) {
   const stats = author.stats;
   const standing = $("standing");
   standing.replaceChildren();
-  const measures = [["#" + author.rank, "Merge rank of " + authors.size],
+  const reviewOnly = !author.pulls.length;
+  const measures = reviewOnly ? [["#" + author.reviewRank, "Review rank of " + reviewLeaders.length],
+    [stats.reviewed, "PRs reviewed"]] : [["#" + author.rank, "Merge rank of " + authors.size],
     [author.pulls.length, "PRs merged"]];
-  if (stats) measures.push([stats.given, "Reviews given"], [stats.received, "Reviews received"]);
+  if (stats) measures.push([stats.given, "Reviews given"]);
+  if (stats && !reviewOnly) measures.push([stats.received, "Reviews received"]);
   for (const [value, name] of measures) {
     const block = element("div");
     block.append(element("strong", value), element("span", name));
@@ -168,7 +257,13 @@ function showMetrics(author) {
   const summary = $("line-summary");
   panel.replaceChildren();
   summary.replaceChildren();
+  summary.hidden = reviewOnly;
   if (!stats) return;
+  if (!reviewOnly) showChanges(summary, stats);
+  showReviewsAndIssues(panel, author, reviewOnly);
+}
+
+function showChanges(summary, stats) {
   summary.append(element("h3", number.format(stats.added + stats.deleted) + " lines changed"),
     lineCounts(stats.added, stats.deleted, "change"));
   summary.querySelector(".plus").append(" added");
@@ -187,8 +282,13 @@ function showMetrics(author) {
     highlights.append(block);
   }
   summary.append(highlights);
+}
+
+function showReviewsAndIssues(panel, author, reviewOnly) {
+  const stats = author.stats;
   const people = element("div", undefined, "spread");
   for (const [title, counts] of [["Who reviewed your PRs", stats.incoming], ["Whose PRs you reviewed", stats.outgoing]]) {
+    if (reviewOnly && counts === stats.incoming) continue;
     const column = element("div");
     column.append(element("h4", title));
     const list = element("ol");
@@ -207,6 +307,7 @@ function showMetrics(author) {
   }
   const issues = element("div", undefined, "spread");
   for (const [title, ids] of [["filed", stats.filed], ["fixed by your PRs", [...stats.fixes]]]) {
+    if (reviewOnly && title !== "filed") continue;
     const column = element("div");
     const label = number.format(ids.length) + (ids.length === 1 ? " issue " : " issues ") + title;
     if (ids.length) {
@@ -223,9 +324,9 @@ function showMetrics(author) {
   }
   const coverage = stats.reviewed ? " on " + stats.reviewed + (stats.reviewed === 1 ? " PR" : " PRs") : "";
   const reviewTotals = element("p", reviewLabel(stats.given) + " given" + coverage +
-    " · " + reviewLabel(stats.received) + " received");
+    (reviewOnly ? "" : " · " + reviewLabel(stats.received) + " received"));
   panel.append(element("h3", "Code reviews"), reviewTotals);
-  if (maintainers.size) panel.append(element("p", stats.maintained + " of " + author.pulls.length +
+  if (!reviewOnly && maintainers.size) panel.append(element("p", stats.maintained + " of " + author.pulls.length +
     (author.pulls.length === 1 ? " PR" : " PRs") + " reviewed by a maintainer", "hint"));
   panel.append(people, element("h3", "Issues"), issues);
 }
@@ -245,7 +346,7 @@ function lookup(raw, navigate = false) {
   if (!selected) {
     status.textContent = !snapshot ? "The contribution snapshot could not be loaded."
       : !login ? "Enter a GitHub username or a GitHub profile URL."
-      : "No merged PRs for @" + login + " in this snapshot. See what counts below.";
+      : "No merged PRs or reviews for @" + login + " in this snapshot. See what counts below.";
     return;
   }
 
@@ -255,11 +356,13 @@ function lookup(raw, navigate = false) {
   $("profile").href = "https://github.com/" + selected.login;
   $("pull-heading").textContent = number.format(selected.pulls.length) + " merged pull " +
     (selected.pulls.length === 1 ? "request" : "requests");
+  if (!selected.pulls.length) $("pull-heading").textContent = "PRs reviewed · by merge date";
   selected.stats = summarize(selected);
   showMetrics(selected);
   const list = $("pull-list");
   list.replaceChildren();
-  for (const pull of [...selected.pulls].reverse()) {
+  const historyItems = selected.pulls.length ? selected.pulls : selected.reviews;
+  for (const pull of [...historyItems].reverse()) {
     const entry = document.createElement("li");
     const link = document.createElement("a");
     const date = document.createElement("time");
@@ -268,7 +371,9 @@ function lookup(raw, navigate = false) {
     date.dateTime = pull.date;
     date.textContent = dateLabel(pull.date);
     entry.append(link, date);
-    if (selected.stats) {
+    if (pull.count) {
+      entry.append(element("span", reviewLabel(pull.count), "delta"));
+    } else if (selected.stats) {
       const [added, deleted] = snapshot.details[pull.pr];
       entry.append(lineCounts(added, deleted, "delta"));
     }
@@ -445,9 +550,14 @@ function renderCard() {
   $("download").disabled = !ready;
   $("enlarge").disabled = !ready;
   if (!ready) return;
-  const reviewers = selected.stats ? topFour(selected.stats.incoming) : [];
+  const reviewers = selected.stats ? topFour(selected.pulls.length ? selected.stats.incoming : selected.stats.outgoing) : [];
   drawPoster(canvas, selected, tall, sheet, cover, reviewers);
   const stats = selected.stats;
+  if (!selected.pulls.length) {
+    canvas.setAttribute("aria-label", "@" + selected.login + ", review rank #" + selected.reviewRank +
+      ". " + reviewLabel(stats.given) + " on " + stats.reviewed + (stats.reviewed === 1 ? " merged PR." : " merged PRs."));
+    return;
+  }
   const changes = stats ? stats.added + " added, " + stats.deleted + " deleted, " +
     stats.fixes.size + " issues fixed. Biggest CL " + (stats.largest ? "#" + stats.largest.pull.pr + " +" + stats.largest.lines : "none") +
     ". Biggest cleanup " + (stats.cleanup ? "#" + stats.cleanup.pull.pr + " −" + stats.cleanup.lines : "none") +
@@ -469,6 +579,20 @@ $("preview").onclick = event => {
 };
 
 function makeScenes(author) {
+  if (author && !author.pulls.length) {
+    const {given, reviewed, outgoing} = author.stats;
+    const first = author.reviews[0];
+    const team = topFour(outgoing);
+    return [
+      {artIndex: 0, label: "Your year in review", title: reviewLabel(given),
+        description: "You reviewed " + reviewed + (reviewed === 1 ? " PR that merged" : " PRs that merged") + " into Electron in 2026."},
+      {artIndex: 8, label: "First reviewed PR to merge", title: "#" + first.pr,
+        description: dateLabel(first.date) + " · " + first.title},
+      ...(team.length ? [{artIndex: 7, label: "Your review crew", title: "Whose PRs you reviewed", reviewers: team, description: ""}] : []),
+      {artIndex: 3, label: "Thank you, @" + author.login, title: "#" + author.reviewRank + " in reviews",
+        description: "You were one of " + reviewLeaders.length + " people who reviewed merged PRs."},
+    ];
+  }
   const counts = author ? author.months : totals;
   const peak = Math.max(...counts);
   const leaders = counts.flatMap((value, i) => value === peak ? [new Date(2026, i, 1).toLocaleString("en", {month:"long"})] : []);

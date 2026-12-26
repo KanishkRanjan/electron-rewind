@@ -10,13 +10,7 @@ const dateLabel = (date) => new Intl.DateTimeFormat("en", {
 const monthOf = (date) => Number(date.slice(5, 7)) - 1;
 const format = () => document.querySelector('input[name="format"]:checked').value;
 const repo = "https://github.com/electron/electron";
-const art = new Image();
 document.documentElement.style.setProperty("--sky", "url(" + window.rewindArt + ")");
-art.src = window.sceneSheet;
-const chapterArt = new Image();
-chapterArt.src = window.chapterSheet;
-const sheets = [art, chapterArt];
-
 const authors = new Map();
 const handles = new Map();
 const reviewersByLogin = new Map();
@@ -532,6 +526,7 @@ function setIllustration(index, src) {
   image.onload = () => {
     $("covers").children[index].style.backgroundImage = "url(" + src + ")";
     if (cover === index) renderCard();
+    if (story.open && paused) paintScene();
   };
   image.onerror = () => unavailableCover(index);
   image.src = src;
@@ -545,22 +540,25 @@ function unavailableCover(index) {
   if (index !== 0) renderCard();
 }
 
-// Defer the extra artwork until a contributor is selected. Embedded WebPs
+// Defer the extra artwork until the editor or a story opens. Embedded WebPs
 // keep the canvas exportable even when opening the offline copy via file://.
-let requestedArt = false;
+let requestedArt;
 function loadPanoramas() {
-  if (requestedArt) return;
-  requestedArt = true;
-  const script = document.createElement("script");
-  script.src = "panoramas.js";
-  script.onload = script.onerror = () => {
-    for (let i = 1; i < motifs.length; i++) {
-      const src = window.rewindPanoramas?.[motifs[i]];
-      if (src) setIllustration(i, src);
-      else unavailableCover(i);
-    }
-  };
-  document.head.append(script);
+  if (requestedArt) return requestedArt;
+  requestedArt = new Promise(resolve => {
+    const script = document.createElement("script");
+    script.src = "panoramas.js";
+    script.onload = script.onerror = () => {
+      for (let i = 1; i < motifs.length; i++) {
+        const src = window.rewindPanoramas?.[motifs[i]];
+        if (src) setIllustration(i, src);
+        else unavailableCover(i);
+      }
+      resolve();
+    };
+    document.head.append(script);
+  });
+  return requestedArt;
 }
 
 for (const [index, name] of motifs.entries()) {
@@ -715,7 +713,10 @@ function syncStorySound() {
   soundtrack.sync(slides.length, Math.max(0, introDuration + offset) / 1000);
 }
 const bars = document.querySelector(".progress");
-const drawStage = storyStage($("sky-stage"), $("visual"), $("copy-block"));
+const drawStage = storyStage($("sky-stage"), $("visual"));
+for (const image of backdrops.values()) image.onload = () => {
+  if (story.open && paused) paintScene();
+};
 const tide = $("tide");
 let transition;
 let tideFrame;
@@ -764,6 +765,7 @@ function updatePauseButton() {
 
 function play(author) {
   stopTide();
+  loadPanoramas();
   personal = Boolean(author);
   slides = makeScenes(author);
   bars.replaceChildren(...slides.map(() => document.createElement("i")));
@@ -786,9 +788,7 @@ function showSlide(index, opening = false) {
   for (const animation of $("scene").getAnimations({ subtree: true })) animation.cancel();
   const { label: chapter, title: headline, description: caption, artIndex, reviewers } = slides[index];
   story.dataset.page = artIndex;
-  story.classList.toggle("long-caption", caption.length > 96);
   story.classList.toggle("pr-number", artIndex === 0 && headline.startsWith("#"));
-  story.classList.toggle("light", [1,2,5,7].includes(artIndex));
   story.style.setProperty("--sky-color", palettes[artIndex][0]);
   story.style.setProperty("--accent", palettes[artIndex][1]);
   $("crew").replaceChildren();
@@ -815,7 +815,7 @@ function showSlide(index, opening = false) {
   $("scene").scrollTop = 0;
   if (!reduced.matches && !paused && elapsed >= 0) {
     for (const [i, id] of ["chapter", "headline", "caption"].entries()) {
-      $(id).animate([{opacity:0, transform:"translateY(25px)"}, {opacity:1, transform:"none"}],
+      $(id).animate([{opacity:0, translate:"0 25px"}, {opacity:1, translate:"0 0"}],
         {duration:620, delay:100 + i * 100, easing:"cubic-bezier(.2,.7,.26,1)", fill:"backwards"});
     }
   }
@@ -889,7 +889,7 @@ story.onclose = () => {
 story.oncancel = event => { event.preventDefault(); finish(); };
 $("pause").onclick = () => {
   stopTide();
-  if (elapsed < 0) elapsed = 1;
+  if (elapsed < 0) elapsed = 0;
   paused = !paused;
   if (!paused) soundtrack.unlock();
   updatePauseButton();

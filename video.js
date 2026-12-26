@@ -22,25 +22,23 @@
   let draw;
   function layout(chapter) {
     const tall = view.height === 768;
-    const final = chapter.artIndex === 3;
     const crew = chapter.reviewers ?? [];
-    const size = final ? 0 : crew.length ? (tall ? 234 : 153) : tall ? 300 : 210;
-    const top = tall ? 159 : 75;
-    const visual = {left:(view.width - size) / 2, top, width:size, height:size};
+    const top = tall ? 128 : 62;
     const lines = [];
-    const ink = [1,2,5,7].includes(chapter.artIndex) ? "#32112e" : paper;
+    const ink = "#fff0cf";
     const accent = palettes[chapter.artIndex][1];
-    let y = final ? (tall ? 185 : 98) : top + size + (tall ? 30 : 18);
+    let y = 0;
     function line(text, font, color, height, delay, x = 216, align = "center", width = 370) {
       lines.push({text, font, color, y:y + height / 2, delay, x, align, width});
       y += height;
     }
-    line(chapter.label, "italic bold " + (tall ? 23 : 20) + "px Georgia,serif", accent, tall ? 30 : 25, 100);
-    ctx.font = "800 100px Barlow";
-    const titleSize = Math.min(tall ? 80 : 62, 36600 / ctx.measureText(chapter.title).width);
-    y += 5;
-    line(chapter.title, "800 " + titleSize + "px Barlow", ink, titleSize * 1.1, 200);
-    y += 8;
+    line("◀◀  " + chapter.label.toUpperCase(), "bold 15px monospace", accent, 22, 100);
+    const title = chapter.title.toUpperCase();
+    ctx.font = "100px Anton";
+    const titleSize = Math.min(tall ? 70 : 55, 36400 / ctx.measureText(title).width);
+    y += 7;
+    line(title, titleSize + "px Anton", ink, titleSize * 1.15, 200);
+    y += 12;
     if (chapter.description) {
       const textSize = chapter.description.length > 96 ? 16 : tall ? 19 : 17;
       ctx.font = "500 " + textSize + "px system-ui,sans-serif";
@@ -61,21 +59,18 @@
       y -= height;
       line(count + (count === 1 ? " PR" : " PRs"), "bold 15px monospace", ink, height, delay, 383, "right", 74);
     }
-    // Fit long PR titles and four-person crews above the waves without cropping text.
-    if (!final) {
-      const trim = Math.max(0, y - (tall ? 617 : 448));
-      visual.height = visual.width = Math.max(90, size - trim);
-      visual.left = (view.width - visual.width) / 2;
-      for (const line of lines) line.y -= size - visual.height;
-      y -= size - visual.height;
-    }
-    return {visual, copyBottom:y + 19, lines, ink, accent};
+    // Give short titles more scenery. Reserve the viewer's bottom
+    // overlay and expand the text area for crew lists and long PR titles.
+    const base = Math.min(tall ? 491 : 352, (tall ? 659 : 507) - y - 19);
+    const visual = {left:0, top, width:view.width, height:base - top};
+    for (const line of lines) line.y += base + 19;
+    return {visual, lines, ink, accent};
   }
 
   function makeFilm(author, ratio) {
     view.height = ratio === "story" ? 768 : 540;
     sizeCanvas(canvas, view);
-    draw ??= storyStage(canvas, null, null, view);
+    draw ??= storyStage(canvas, null, view);
     const chapters = makeScenes(author);
     const layouts = chapters.map(layout);
     const last = chapters.length - 1;
@@ -86,17 +81,17 @@
       const index = Math.min(last, Math.floor(time / chapterTime));
       const t = time - index * chapterTime;
       const chapter = chapters[index];
-      const {visual, copyBottom, lines, ink, accent} = layouts[index];
-      Object.assign(view, {visual, copyBottom});
+      const {visual, lines, ink, accent} = layouts[index];
+      view.visual = visual;
       draw(chapter.artIndex, index === last ? t : Math.min(t, duration), false);
       ctx.save();
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
-      const mast = ratio === "story" ? 106 : 31;
-      ctx.font = "italic bold 21px Georgia,serif";
+      const mast = ratio === "story" ? 85 : 24;
+      ctx.font = "800 23px Barlow";
       ctx.fillStyle = ink;
-      ctx.fillText("Electron Rewind ’26", 216, mast);
-      const offset = ctx.measureText("Electron Rewind ’26").width / 2 + 16;
+      ctx.fillText("ELECTRON REWIND 2026", 216, mast);
+      const offset = ctx.measureText("ELECTRON REWIND 2026").width / 2 + 16;
       star(ctx, 216 - offset, mast, 8, accent);
       star(ctx, 216 + offset, mast, 8, accent);
       ctx.fillStyle = accent;
@@ -107,8 +102,13 @@
         ctx.globalAlpha = 1 - (1 - entry) ** 3;
         ctx.textAlign = line.align;
         ctx.font = line.font;
+        const y = line.y + 22 * (1 - ctx.globalAlpha);
+        if (line.font.endsWith("Anton")) {
+          ctx.fillStyle = "#e42b58";
+          ctx.fillText(line.text, line.x - 1.5, y + 2.6, line.width);
+        }
         ctx.fillStyle = line.color;
-        ctx.fillText(line.text, line.x, line.y + 22 * (1 - ctx.globalAlpha), line.width);
+        ctx.fillText(line.text, line.x, y, line.width);
       }
       ctx.restore();
       if (intro) telescopeIntro(canvas, null, ms / introDuration, view);
@@ -214,7 +214,9 @@
     $("movie-meta").textContent = "";
     button.textContent = "Create video";
     try {
-      const [lib] = await Promise.all([loadLibrary(), document.fonts.load("800 60px Barlow"), ...sheets.map(image => image.decode())]);
+      await loadPanoramas();
+      const [lib] = await Promise.all([loadLibrary(), document.fonts.load("800 60px Barlow"),
+        document.fonts.load("60px Anton"), ...makeScenes(author).map(scene => sceneArt(scene.artIndex).decode())]);
       if (controller.signal.aborted) return;
       film = {...makeFilm(author, ratio), lib};
       film.paint(introDuration + 2350);

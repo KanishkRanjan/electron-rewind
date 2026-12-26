@@ -604,11 +604,11 @@ $("preview").onclick = event => {
   if (event.target !== $("close-preview")) $("preview").close();
 };
 
-function makeScenes(author) {
+function makeScenes(author, {video = false} = {}) {
   if (author && !author.pulls.length) {
     const {given, reviewed, outgoing} = author.stats;
     const first = author.reviews[0];
-    const team = topFour(outgoing);
+    const team = video ? [] : topFour(outgoing);
     return [
       {artIndex: 0, label: "Your year in review", title: reviewLabel(given),
         description: "You reviewed " + reviewed + (reviewed === 1 ? " PR that merged" : " PRs that merged") + " into Electron in 2026."},
@@ -664,11 +664,10 @@ function makeScenes(author) {
     };
     const fixed = [...fixes].sort((a, b) => a - b);
     const names = fixed.slice(0, 4).map(id => "#" + id).join(", ");
-    const reviewers = topFour(incoming);
     let reviewCaption = "You submitted no reviews on other merged PRs.";
     if (given) {
       reviewCaption = "You reviewed " + reviewed + (reviewed === 1 ? " PR" : " PRs") +
-        " and received " + reviewLabel(received) + " on your own.";
+        (video ? " that merged into Electron." : " and received " + reviewLabel(received) + " on your own.");
     } else if (maintained) {
       reviewCaption = count === 1 ? "An Electron maintainer reviewed your PR." :
         "Electron maintainers reviewed " + (maintained === count ? "all " + count : maintained + " of your " + count) + " merged PRs.";
@@ -679,18 +678,25 @@ function makeScenes(author) {
       title: fixed.length + (fixed.length === 1 ? " issue fixed" : " issues fixed"),
       description: names ? names + (fixed.length > 4 ? " and " + (fixed.length - 4) + " more" : "")
         : "GitHub linked no closed issues to these merges.",
-    }, {
-      artIndex: 8,
-      label: "Code reviews",
-      title: given ? reviewLabel(given) + " given" : reviewLabel(received) + " received",
-      description: reviewCaption,
-    }, {
-      artIndex: 7,
-      label: "Your review crew",
-      title: reviewers.length ? "Who helped you land it" : "No linked reviewers",
-      description: reviewers.length ? "" : "No teammate submitted a review before these PRs merged.",
-      reviewers,
     });
+    if (given || !video) {
+      chapters.push({
+        artIndex: 8,
+        label: "Code reviews",
+        title: given ? reviewLabel(given) + " given" : reviewLabel(received) + " received",
+        description: reviewCaption,
+      });
+    }
+    if (!video) {
+      const reviewers = topFour(incoming);
+      chapters.push({
+        artIndex: 7,
+        label: "Your review crew",
+        title: reviewers.length ? "Who helped you land it" : "No linked reviewers",
+        description: reviewers.length ? "" : "No teammate submitted a review before these PRs merged.",
+        reviewers,
+      });
+    }
   }
   chapters.push({label: finale[0], title: finale[1], description: finale[2], artIndex: 3});
   return chapters;

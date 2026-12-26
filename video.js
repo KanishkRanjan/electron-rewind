@@ -204,8 +204,7 @@
     $("movie-meta").textContent = "";
     button.textContent = "Create video";
     try {
-      // Keep the review crew in the interactive story only, including its empty state.
-      const chapters = makeScenes(author).filter(scene => !("reviewers" in scene));
+      const chapters = makeScenes(author, {video: true});
       await loadPanoramas();
       const [lib] = await Promise.all([loadLibrary(), document.fonts.load("800 60px Barlow"),
         document.fonts.load("60px Anton"), ...chapters.map(scene => sceneArt(scene.artIndex).decode())]);

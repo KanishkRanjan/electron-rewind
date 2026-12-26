@@ -16,6 +16,8 @@ art.src = window.sceneSheet;
 const chapterArt = new Image();
 chapterArt.src = window.chapterSheet;
 const sheets = [art, chapterArt];
+const posterArt = new Image();
+posterArt.src = window.orbitCover;
 
 const authors = new Map();
 const handles = new Map();
@@ -390,9 +392,12 @@ $("lookup").addEventListener("submit", (event) => {
   lookup($("user").value, true);
 });
 document.querySelectorAll('input[name="format"]').forEach((radio) => radio.addEventListener("change", renderCard));
-for (const sheet of sheets) sheet.addEventListener("load", renderCard);
+for (const sheet of [...sheets, posterArt]) sheet.addEventListener("load", renderCard);
 let typeReady = false;
-document.fonts.load("800 60px Barlow").catch(() => []).then(() => {
+Promise.allSettled([
+  document.fonts.load("800 60px Barlow"),
+  document.fonts.load("400 60px Anton"),
+]).then(() => {
   typeReady = true;
   renderCard();
 });
@@ -436,7 +441,7 @@ function restore() {
   const params = new URLSearchParams(location.search);
   const user = params.get("user");
   const choice = motifs.findIndex(name => name.toLowerCase() === params.get("cover"));
-  cover = choice < 0 ? 3 : choice;
+  cover = choice < 0 ? 0 : choice;
   const size = params.get("format") === "story" ? "story" : "feed";
   document.querySelector('input[name="format"][value="' + size + '"]').checked = true;
   if ($("movie").open) $("movie").close();
@@ -521,15 +526,20 @@ function animateAtom(time) {
 atom(0);
 observer.observe($("orbit"));
 
-const motifs = ["Launch", "Summit", "Desktop", "Fireworks", "Station", "Cleanup", "Repairs", "Crew"];
-let cover = 3;
+const motifs = ["Orbit", "Launch", "Summit", "Desktop", "Fireworks", "Station", "Cleanup", "Repairs", "Crew"];
+let cover = 0;
 document.documentElement.style.setProperty("--prints", "url(" + window.sceneSheet + ")");
 document.documentElement.style.setProperty("--chapters", "url(" + window.chapterSheet + ")");
 for (const [index, name] of motifs.entries()) {
   const button = document.createElement("button");
   button.className = "print";
-  button.dataset.art = index % 4;
-  if (index >= 4) button.classList.add("extra");
+  if (index === 0) {
+    button.classList.add("panorama");
+    button.style.backgroundImage = "url(" + window.orbitCover + ")";
+  } else {
+    button.dataset.art = (index - 1) % 4;
+    if (index > 4) button.classList.add("extra");
+  }
   button.title = name;
   button.setAttribute("aria-label", name);
   button.onclick = () => {
@@ -546,12 +556,12 @@ function renderCard() {
   const tall = format() === "story";
   $("chosen").textContent = motifs[cover];
   $("dimensions").textContent = tall ? "1080 × 1920 px" : "1080 × 1350 px";
-  const sheet = sheets[Math.floor(cover / 4)];
+  const sheet = cover === 0 ? posterArt : sheets[Math.floor((cover - 1) / 4)];
   const ready = typeReady && sheet.naturalWidth > 0;
   $("download").disabled = !ready;
   $("enlarge").disabled = !ready;
   if (!ready) return;
-  drawPoster(canvas, selected, tall, sheet, cover);
+  drawPoster(canvas, selected, tall, sheet, cover === 0 ? null : (cover - 1) % 4);
 }
 
 $("enlarge").onclick = () => {

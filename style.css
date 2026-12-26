@@ -4,6 +4,12 @@
   font-weight: 800;
   font-display: swap;
 }
+@font-face {
+  font-family: Anton;
+  src: url("Anton-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --paper: #fff2da;
@@ -90,8 +96,9 @@ body:has(dialog[open]) { overflow: hidden }
 .print[data-art="1"] { background-position: 100% 0 }
 .print[data-art="2"] { background-position: 0 100% }
 .print[data-art="3"] { background-position: 100% 100% }
-#covers { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap: 12px }
+#covers { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap: 12px }
 #covers button { width:100%; aspect-ratio: 1; border-radius: 0 }
+#covers .panorama { grid-column: span 2; aspect-ratio: auto; background-size: cover; background-position: center }
 #covers button[aria-pressed=true] { box-shadow:0 0 0 3px #190c20, 0 0 0 5px var(--gold) }
 #covers button:hover { transform: translateY(-3px) }
 #enlarge { display: block; width:100%; cursor: zoom-in }

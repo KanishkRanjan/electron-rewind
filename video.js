@@ -22,14 +22,13 @@
   let draw;
   function layout(chapter) {
     const tall = view.height === 768;
-    const crew = chapter.reviewers ?? [];
     const top = tall ? 128 : 62;
     const lines = [];
     const ink = "#fff0cf";
     const accent = palettes[chapter.artIndex][1];
     let y = 0;
-    function line(text, font, color, height, delay, x = 216, align = "center", width = 370) {
-      lines.push({text, font, color, y:y + height / 2, delay, x, align, width});
+    function line(text, font, color, height, delay) {
+      lines.push({text, font, color, y:y + height / 2, delay});
       y += height;
     }
     line("◀◀  " + chapter.label.toUpperCase(), "bold 15px monospace", accent, 22, 100);
@@ -52,26 +51,18 @@
       }
       line(row, ctx.font, ink, textSize * 1.36, 300);
     }
-    for (const [i,[name, count]] of crew.entries()) {
-      const height = tall ? 34 : 29;
-      const delay = 300 + i * 230;
-      line("@" + name, "bold 17px system-ui", ink, height, delay, 49, "left", 245);
-      y -= height;
-      line(count + (count === 1 ? " PR" : " PRs"), "bold 15px monospace", ink, height, delay, 383, "right", 74);
-    }
     // Give short titles more scenery. Reserve the viewer's bottom
-    // overlay and expand the text area for crew lists and long PR titles.
+    // overlay and expand the text area for long PR titles.
     const base = Math.min(tall ? 491 : 352, (tall ? 659 : 507) - y - 19);
     const visual = {left:0, top, width:view.width, height:base - top};
     for (const line of lines) line.y += base + 19;
     return {visual, lines, ink, accent};
   }
 
-  function makeFilm(author, ratio) {
+  function makeFilm(author, ratio, chapters) {
     view.height = ratio === "story" ? 768 : 540;
     sizeCanvas(canvas, view);
     draw ??= storyStage(canvas, null, view);
-    const chapters = makeScenes(author);
     const layouts = chapters.map(layout);
     const last = chapters.length - 1;
     const frames = Math.ceil((introDuration + last * chapterTime + finaleTime) * fps / 1000);
@@ -100,15 +91,14 @@
       for (const line of lines) {
         const entry = index ? Math.min(1, Math.max(0, (t - line.delay) / 620)) : 1;
         ctx.globalAlpha = 1 - (1 - entry) ** 3;
-        ctx.textAlign = line.align;
         ctx.font = line.font;
         const y = line.y + 22 * (1 - ctx.globalAlpha);
         if (line.font.endsWith("Anton")) {
           ctx.fillStyle = "#e42b58";
-          ctx.fillText(line.text, line.x - 1.5, y + 2.6, line.width);
+          ctx.fillText(line.text, 214.5, y + 2.6, 370);
         }
         ctx.fillStyle = line.color;
-        ctx.fillText(line.text, line.x, y, line.width);
+        ctx.fillText(line.text, 216, y, 370);
       }
       ctx.restore();
       if (intro) telescopeIntro(canvas, null, ms / introDuration, view);
@@ -214,15 +204,17 @@
     $("movie-meta").textContent = "";
     button.textContent = "Create video";
     try {
+      // Keep the review crew in the interactive story only, including its empty state.
+      const chapters = makeScenes(author).filter(scene => !("reviewers" in scene));
       await loadPanoramas();
       const [lib] = await Promise.all([loadLibrary(), document.fonts.load("800 60px Barlow"),
-        document.fonts.load("60px Anton"), ...makeScenes(author).map(scene => sceneArt(scene.artIndex).decode())]);
+        document.fonts.load("60px Anton"), ...chapters.map(scene => sceneArt(scene.artIndex).decode())]);
       if (controller.signal.aborted) return;
-      film = {...makeFilm(author, ratio), lib};
+      film = {...makeFilm(author, ratio, chapters), lib};
       film.paint(introDuration + 2350);
       $("movie-details").textContent = film.count + " chapters · " + Math.round(film.frames / fps) + " seconds" + (audioOption.checked ? " · Stereo" : " · Silent");
       $("movie-meta").textContent = "1080 × " + canvas.height + " px · 30 fps";
-      status.textContent = "Your full Rewind, from the telescope to the fireworks. Created on this device.";
+      status.textContent = "Your Rewind, from the telescope to the fireworks. Created on this device.";
       button.disabled = false;
     } catch (error) {
       if (!controller.signal.aborted) {

@@ -91,14 +91,24 @@ th, td { border-bottom: 1px solid var(--line); padding: 10px 9px 10px 0 }
 dialog { width: min(480px, 96vw); max-height: 96dvh; border-radius: 0; border: 1px solid #ffffff33; padding: 0; color: var(--paper); text-align: center; background: #3b0d34 }
 dialog::backdrop { background: #100616df; backdrop-filter: blur(12px) }
 body:has(dialog[open]) { overflow: hidden }
-.print { background: var(--prints) no-repeat; background-size: 202% 202% }
-.print[data-art="0"] { background-position: 0 0 }
-.print[data-art="1"] { background-position: 100% 0 }
-.print[data-art="2"] { background-position: 0 100% }
-.print[data-art="3"] { background-position: 100% 100% }
-#covers { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap: 12px }
-#covers button { width:100%; aspect-ratio: 1; border-radius: 0 }
-#covers .panorama { grid-column: span 2; aspect-ratio: auto; background-size: cover; background-position: center }
+#covers { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px }
+#covers button {
+  container-type:inline-size;
+  position:relative;
+  width:100%;
+  aspect-ratio:16 / 9;
+  background:#2a122d center / cover no-repeat;
+  box-shadow:0 0 0 1px var(--line);
+}
+#covers span {
+  position:absolute;
+  top:31%;
+  left:6%;
+  font:800 clamp(11px,11cqw,21px)/1 Barlow, sans-serif;
+  color:#fff0cf;
+  transform:rotate(-4deg);
+  text-shadow:0 1px 3px #210520;
+}
 #covers button[aria-pressed=true] { box-shadow:0 0 0 3px #190c20, 0 0 0 5px var(--gold) }
 #covers button:hover { transform: translateY(-3px) }
 #enlarge { display: block; width:100%; cursor: zoom-in }
@@ -165,7 +175,6 @@ button, a { touch-action: manipulation }
 #enlarge { box-shadow:0 8px 28px #0b041280; outline:1px solid #f6c29650 }
 #enlarge:focus-visible { outline:3px solid var(--gold) }
 #enlarge:hover { outline-color:var(--gold) }
-.print.extra { background-image:var(--chapters) }
 .edit-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid var(--line); padding-bottom:17px }
 .edit-heading h3 { font:italic clamp(32px,3.4vw,48px)/1 Georgia,serif; letter-spacing:-.05em }
 #replay { color:var(--gold); font-size:14px; font-weight:650; padding:8px 0 }

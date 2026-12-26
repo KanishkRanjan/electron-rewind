@@ -1,5 +1,5 @@
 // Draw at export resolution so the preview and downloaded PNG share one layout.
-function drawPoster(canvas, author, tall, sheet, cell) {
+function drawPoster(canvas, author, tall, illustration, motif) {
   const height = tall ? 1920 : 1350;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
@@ -48,35 +48,22 @@ function drawPoster(canvas, author, tall, sheet, cell) {
     ctx.fillRect(x, y, w, h);
   }
 
-  // Leave the whole right side to the illustration. Square chapter prints
-  // sit behind a curved edge, while Orbit has its own uninterrupted sky.
+  // All nine panoramas reserve their left-hand sky for the lettering.
   const horizon = tall ? 710 : 550;
-  rule(0, 0, 1080, height, plum);
-  if (cell === null) {
-    ctx.drawImage(sheet, 0, 0, 1080, tall ? 738 : 606);
-  } else {
-    const size = tall ? 638 : 580;
-    const x = 1080 - size;
-    const half = sheet.naturalWidth / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x + size * .61, horizon * .5, size * .56, 0, tau);
-    ctx.fillStyle = gold;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x + size * .61 + 9, horizon * .5, size * .56, 0, tau);
-    ctx.clip();
-    ctx.drawImage(sheet, (cell % 2) * half + 4, Math.floor(cell / 2) * half + 4,
-      half - 8, half - 8, x, 0, size, horizon + 10);
-    ctx.restore();
-    star(ctx, 509, horizon * .09, 17, cream);
-    star(ctx, 137, horizon * .88, 14, gold);
-    star(ctx, 374, horizon * .81, 24, violet);
-  }
+  const bleed = { Orbit: tall ? 28 : 56, Summit: 34, Launch: 18, Desktop: 12 };
+  const fireworksFeed = motif === "Fireworks" && !tall;
+  ctx.save();
+  // Follow the name strip here so the astronaut stands just above the seal.
+  if (fireworksFeed) ctx.transform(1, -.035, 0, 1, 0, 0);
+  ctx.drawImage(illustration, 0, 0, 1080, horizon + (bleed[motif] ?? 2));
+  ctx.restore();
 
   // Offset ink layers and a slightly sloping baseline form the cover lettering.
   ctx.save();
+  // Allow space for the fireworks, crew and other silhouettes near the center.
+  const titleScale = { Fireworks: .74, Crew: .81, Repairs: .87, Station: .9, Cleanup: .84 };
   ctx.translate(left, horizon * .15);
+  ctx.scale(titleScale[motif] ?? 1, 1);
   ctx.rotate(-.055);
   ctx.transform(1, 0, -.085, 1, 0, 0);
   ctx.save();
@@ -93,12 +80,11 @@ function drawPoster(canvas, author, tall, sheet, cell) {
   }
   point(ctx, 0, 0, 6, cream);
   ctx.restore();
-  text("Electron", 96, tall ? 29 : 20, 83, cream, "left", cell === null ? 340 : 306, "Arial");
+  text("Electron", 96, tall ? 29 : 20, 83, cream, "left", 340, "Arial");
   const titleY = horizon * .33;
-  const titleWidth = cell === null ? 452 : 405;
   const titleSize = tall ? 201 : 156;
   for (const [offset, color] of [[16, "#963072"], [9, "#ff4267"], [0, cream]]) {
-    text("REWIND", -offset * .55, titleY + offset, titleSize, color, "left", titleWidth, condensed);
+    text("REWIND", -offset * .55, titleY + offset, titleSize, color, "left", 452, condensed);
   }
   const yearY = horizon * .61;
   text("2026", 0, yearY, tall ? 174 : 132, gold, "left", 250, condensed);
@@ -133,9 +119,9 @@ function drawPoster(canvas, author, tall, sheet, cell) {
   ctx.restore();
 
   ctx.save();
-  ctx.translate(922, (horizon + paperY) / 2 - (tall ? 31 : 48));
+  ctx.translate(922, (horizon + paperY) / 2 - (tall ? 31 : fireworksFeed ? 37 : 48));
   ctx.rotate(.1);
-  const scale = tall ? 1.05 : .9;
+  const scale = tall ? 1.05 : fireworksFeed ? .84 : .9;
   ctx.scale(scale, scale);
   ctx.beginPath();
   for (let i = 0; i < 72; i++) {

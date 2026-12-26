@@ -16,8 +16,6 @@ art.src = window.sceneSheet;
 const chapterArt = new Image();
 chapterArt.src = window.chapterSheet;
 const sheets = [art, chapterArt];
-const posterArt = new Image();
-posterArt.src = window.orbitCover;
 
 const authors = new Map();
 const handles = new Map();
@@ -392,7 +390,6 @@ $("lookup").addEventListener("submit", (event) => {
   lookup($("user").value, true);
 });
 document.querySelectorAll('input[name="format"]').forEach((radio) => radio.addEventListener("change", renderCard));
-for (const sheet of [...sheets, posterArt]) sheet.addEventListener("load", renderCard);
 let typeReady = false;
 Promise.allSettled([
   document.fonts.load("800 60px Barlow"),
@@ -404,7 +401,7 @@ Promise.allSettled([
 
 $("download").addEventListener("click", () => {
   if (!selected) return;
-  const file = "electron-rewind-2026-" + selected.login + "-" + format() + ".png";
+  const file = ["electron-rewind-2026", selected.login, motifs[cover].toLowerCase(), format()].join("-") + ".png";
   $("card").toBlob((blob) => {
     if (!blob) {
       $("share-status").textContent = "Could not export the card. Try again.";
@@ -528,18 +525,47 @@ observer.observe($("orbit"));
 
 const motifs = ["Orbit", "Launch", "Summit", "Desktop", "Fireworks", "Station", "Cleanup", "Repairs", "Crew"];
 let cover = 0;
-document.documentElement.style.setProperty("--prints", "url(" + window.sceneSheet + ")");
-document.documentElement.style.setProperty("--chapters", "url(" + window.chapterSheet + ")");
+const illustrations = [];
+function setIllustration(index, src) {
+  const image = new Image();
+  illustrations[index] = image;
+  image.onload = () => {
+    $("covers").children[index].style.backgroundImage = "url(" + src + ")";
+    if (cover === index) renderCard();
+  };
+  image.onerror = () => unavailableCover(index);
+  image.src = src;
+}
+
+function unavailableCover(index) {
+  $("covers").children[index].disabled = true;
+  if (cover !== index) return;
+  cover = 0;
+  $("share-status").textContent = "Illustration unavailable. Reload to try again.";
+  if (index !== 0) renderCard();
+}
+
+// Defer the extra artwork until a contributor is selected. Embedded WebPs
+// keep the canvas exportable even when opening the offline copy via file://.
+let requestedArt = false;
+function loadPanoramas() {
+  if (requestedArt) return;
+  requestedArt = true;
+  const script = document.createElement("script");
+  script.src = "panoramas.js";
+  script.onload = script.onerror = () => {
+    for (let i = 1; i < motifs.length; i++) {
+      const src = window.rewindPanoramas?.[motifs[i]];
+      if (src) setIllustration(i, src);
+      else unavailableCover(i);
+    }
+  };
+  document.head.append(script);
+}
+
 for (const [index, name] of motifs.entries()) {
   const button = document.createElement("button");
-  button.className = "print";
-  if (index === 0) {
-    button.classList.add("panorama");
-    button.style.backgroundImage = "url(" + window.orbitCover + ")";
-  } else {
-    button.dataset.art = (index - 1) % 4;
-    if (index > 4) button.classList.add("extra");
-  }
+  button.append(element("span", name));
   button.title = name;
   button.setAttribute("aria-label", name);
   button.onclick = () => {
@@ -548,20 +574,26 @@ for (const [index, name] of motifs.entries()) {
   };
   $("covers").append(button);
 }
+setIllustration(0, window.orbitCover);
 
 function renderCard() {
   if (!selected) return;
+  loadPanoramas();
+  if ($("covers").children[cover].disabled) cover = 0;
   [...$("covers").children].forEach((button, i) => button.setAttribute("aria-pressed", i === cover));
   const canvas = $("card");
   const tall = format() === "story";
   $("chosen").textContent = motifs[cover];
   $("dimensions").textContent = tall ? "1080 × 1920 px" : "1080 × 1350 px";
-  const sheet = cover === 0 ? posterArt : sheets[Math.floor((cover - 1) / 4)];
-  const ready = typeReady && sheet.naturalWidth > 0;
+  const illustration = illustrations[cover];
+  const ready = typeReady && illustration?.naturalWidth > 0;
   $("download").disabled = !ready;
   $("enlarge").disabled = !ready;
-  if (!ready) return;
-  drawPoster(canvas, selected, tall, sheet, cover === 0 ? null : (cover - 1) % 4);
+  if (!ready) {
+    $("chosen").textContent += " …";
+    return;
+  }
+  drawPoster(canvas, selected, tall, illustration, motifs[cover]);
 }
 
 $("enlarge").onclick = () => {

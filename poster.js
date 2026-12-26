@@ -1,5 +1,5 @@
 // The preview and both PNG formats use the same print-resolution canvas.
-function drawPoster(canvas, author, tall, sheet, cover, reviewers) {
+function drawPoster(canvas, author, tall, sheet, cover) {
   const height = tall ? 1920 : 1350;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
@@ -25,6 +25,19 @@ function drawPoster(canvas, author, tall, sheet, cover, reviewers) {
   }
   function label(value, x, y, size = 24, color = plum, align = "left", width = 450) {
     type(value, x, y, size, color, "monospace", align, width, 700);
+  }
+  // Center the pair as a unit, even when one value is several digits longer.
+  function pair(x, y, first, second, gap) {
+    const width = ([value, size, , face, limit, weight = 800]) => {
+      ctx.font = weight + " " + size + "px " + face;
+      return Math.min(ctx.measureText(value).width, limit);
+    };
+    const draw = ([value, size, color, face, limit, weight], at) =>
+      type(value, at, y, size, color, face, "left", limit, weight);
+    const advance = width(first);
+    const start = x - (advance + gap + width(second)) / 2;
+    draw(first, start);
+    draw(second, start + advance + gap);
   }
   function ellipse(rx, ry, color, thickness, start = 0, end = Math.PI * 2) {
     ctx.beginPath();
@@ -121,70 +134,90 @@ function drawPoster(canvas, author, tall, sheet, cover, reviewers) {
   ] : [
     [days.size, days.size === 1 ? "active day" : "active days"],
     [stats?.fixes.size ?? 0, stats?.fixes.size === 1 ? "issue fixed" : "issues fixed"],
-    [stats?.given ?? 0, "reviews given"], [stats?.received ?? 0, "reviews received"],
+    [active, active === 1 ? "active month" : "active months"],
+    ...(stats?.given ? [[stats.given, stats.given === 1 ? "review given" : "reviews given"]] : []),
   ];
+  const description = [handle, formatNumber(score) + " " + scoreLabel,
+    (reviewOnly ? "Review" : "Merge") + " rank #" + (reviewOnly ? author.reviewRank : author.rank)];
   const metricY = horizon + (tall ? 187 : 134);
   const column = (right - left + 36) / measures.length;
   measures.forEach(([amount, name], index) => {
+    description.push(formatNumber(amount) + " " + name);
     const x = left - 18 + column * (index + .5);
     type(formatNumber(amount), x, metricY, tall ? 116 : 94, plum, display, "center", column - 40);
     type(name, x, metricY + (tall ? 46 : 36), tall ? 31 : 27, plum, "Arial", "center", column - 24, 700);
     if (index) star(ctx, x - column / 2, metricY - 17, 10, "#b04d64");
   });
 
-  const detailY = reviewOnly ? (tall ? 1095 : 792) : (tall ? 1145 : 849);
-  const interval = tall ? 59 : 40;
-  const green = "#176551";
-  const red = "#ad3156";
   const muted = "#77445b";
+  const red = "#ad3156";
+  const green = "#176551";
+  const detailY = horizon + (tall ? 350 : 270);
+  const centers = [left + 222, right - 222];
   if (!reviewOnly && stats) {
-    const pairs = [["+" + formatNumber(stats.added), "lines added", green],
-      ["−" + formatNumber(stats.deleted), "lines deleted", red]];
-    pairs.forEach(([value, caption, color], i) => {
-      const x = left + i * 500;
-      const baseline = detailY - (tall ? 90 : 64);
-      type(value, x, baseline, tall ? 91 : 70, color, display, "left", 266);
-      const advance = Math.min(ctx.measureText(value).width, 266);
-      type(caption, x + advance + 16, baseline - 4, tall ? 35 : 30, color, "Georgia", "left", 175, "italic");
-    });
-    const records = [["BIGGEST CL", stats.largest, "+"], ["BIGGEST CLEANUP", stats.cleanup, "−"]];
-    records.forEach(([caption, record, sign], i) => {
-      const row = detailY + i * (tall ? 151 : 107);
-      label(caption, left, row, 25, muted);
-      type(record ? "#" + record.pull.pr : "—", left, row + interval + 12, tall ? 69 : 54);
-      if (record) type(sign + formatNumber(record.lines), 471, row + interval + 12, tall ? 55 : 46,
-        i ? red : green, display, "right", 195);
+    // Pair each total with the PR that contributed the most to it.
+    const highlights = [
+      [stats.added, "added", green, "+", "Biggest PR", stats.largest],
+      [stats.deleted, "deleted", red, "−", "Biggest cleanup", stats.cleanup],
+    ];
+    highlights.forEach(([amount, action, color, sign, title, record], index) => {
+      const x = centers[index];
+      const total = sign + formatNumber(amount);
+      const caption = (amount === 1 ? "line " : "lines ") + action;
+      pair(x, detailY, [total, tall ? 92 : 76, color, display, 252],
+        [caption, tall ? 35 : 30, color, "Georgia", 182, "italic"], 14);
+      description.push(formatNumber(amount) + " " + caption);
+      if (!record) return;
+      const center = stats.largest && stats.cleanup ? x : 540;
+      const row = detailY + (tall ? 97 : 72);
+      label(title.toUpperCase(), center, row, tall ? 29 : 26, muted, "center");
+      const y = row + (tall ? 88 : 66);
+      pair(center, y, ["#" + record.pull.pr, tall ? 83 : 65, plum, display, 215],
+        [sign + formatNumber(record.lines), tall ? 70 : 56, color, display, 205], 22);
+      description.push(title + " #" + record.pull.pr + " " + sign + formatNumber(record.lines));
     });
   } else if (reviewOnly) {
+    const first = author.reviews[0];
     const latest = author.reviews.at(-1);
-    label("LATEST MERGE YOU REVIEWED", left, detailY, 24, muted, "left", 430);
-    type("#" + latest.pr, left, detailY + interval * 2, tall ? 100 : 80);
-    type(dateLabel(latest.date), left, detailY + interval * 3 + 10, 35, muted, "Georgia", "left", 430, "italic");
-  }
-
-  const teamX = 562;
-  label(reviewOnly ? "AUTHORS YOU REVIEWED" : "TOP REVIEWERS", teamX, detailY, 25, muted);
-  label("PRs", right, detailY, 24, muted, "right");
-  if (!reviewers.length) type(reviewOnly ? "No human authors" : "No recorded reviews", teamX, detailY + interval + 7, 29, muted, "Arial");
-  for (const [i, [name, total]] of reviewers.entries()) {
-    const row = detailY + (i + 1) * interval + 7;
-    type("@" + name, teamX, row, tall ? 37 : 31, plum, "Arial", "left", 375, 700);
-    label(total, right, row, tall ? 32 : 28, plum, "right");
+    const milestones = first === latest ? [["Reviewed PR", first, 540]] :
+      [["First reviewed PR to merge", first, centers[0]], ["Latest reviewed PR to merge", latest, centers[1]]];
+    for (const [title, pull, x] of milestones) {
+      label(title.toUpperCase(), x, detailY - 20, 26, muted, "center");
+      type("#" + pull.pr, x, detailY + (tall ? 82 : 59), tall ? 100 : 80, plum, display, "center");
+      const when = "Merged " + dateLabel(pull.date);
+      type(when, x, detailY + (tall ? 147 : 112), tall ? 36 : 31, muted, "Georgia", "center", 432, "italic");
+      description.push(title + " #" + pull.pr + " " + when);
+    }
   }
 
   // Connect monthly values as a constellation and mark each peak with a star.
-  const graph = tall ? 1510 : 1095;
+  const graph = tall ? 1370 : 1020;
   const baseline = height - (tall ? 182 : 132);
   label(reviewOnly ? "PRs BY MERGE MONTH" : "MONTHLY MERGES", left, graph, 25, muted);
-  label(active + (active === 1 ? " ACTIVE MONTH" : " ACTIVE MONTHS"), right, graph, 23, muted, "right");
+  if (!reviewOnly) {
+    const milestone = "First merge · " + dateLabel(pulls[0].date);
+    label(milestone.toUpperCase(), right, graph, 23, muted, "right");
+    description.push(milestone);
+  }
+  description.push(reviewOnly ? "Reviewed PRs by merge month" : "Monthly merges");
+  description.push(months.map((month, i) => month + " " + author.months[i]).join(", "));
+  canvas.setAttribute("aria-label", description.join(". "));
   const max = Math.max(...author.months, 1);
   const spacing = (right - left) / 11;
-  const points = author.months.map((value, i) => [left + i * spacing, baseline - value / max * (tall ? 140 : 58)]);
-  ctx.beginPath();
-  for (const [x,y] of points) ctx.lineTo(x,y);
+  const points = author.months.map((value, i) => [left + i * spacing, baseline - value / max * (tall ? 220 : 106)]);
+  const path = new Path2D();
+  for (const [x,y] of points) path.lineTo(x,y);
+  const wash = ctx.createLinearGradient(0, graph + 40, 0, baseline);
+  wash.addColorStop(0, "#f57c9266");
+  wash.addColorStop(1, "#ffcf781a");
+  const area = new Path2D(path);
+  area.lineTo(right, baseline);
+  area.lineTo(left, baseline);
+  ctx.fillStyle = wash;
+  ctx.fill(area);
   ctx.strokeStyle = "#ad7893";
   ctx.lineWidth = 3;
-  ctx.stroke();
+  ctx.stroke(path);
   points.forEach(([x,y], i) => {
     const value = author.months[i];
     const peak = value === max;

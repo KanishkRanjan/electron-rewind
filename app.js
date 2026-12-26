@@ -269,7 +269,7 @@ function showChanges(summary, stats) {
   summary.querySelector(".plus").append(" added");
   summary.querySelector(".minus").append(" deleted");
   const highlights = element("div", undefined, "spread");
-  for (const [title, record, action] of [["Biggest CL", stats.largest, "added"], ["Biggest cleanup", stats.cleanup, "deleted"]]) {
+  for (const [title, record, action] of [["Biggest PR", stats.largest, "added"], ["Biggest cleanup", stats.cleanup, "deleted"]]) {
     const block = element("div");
     block.append(element("h4", title));
     if (record) {
@@ -551,22 +551,7 @@ function renderCard() {
   $("download").disabled = !ready;
   $("enlarge").disabled = !ready;
   if (!ready) return;
-  const reviewers = selected.stats ? topFour(selected.pulls.length ? selected.stats.incoming : selected.stats.outgoing) : [];
-  drawPoster(canvas, selected, tall, sheet, cover, reviewers);
-  const stats = selected.stats;
-  if (!selected.pulls.length) {
-    canvas.setAttribute("aria-label", "@" + selected.login + ", review rank #" + selected.reviewRank +
-      ". " + reviewLabel(stats.given) + " on " + stats.reviewed + (stats.reviewed === 1 ? " merged PR." : " merged PRs."));
-    return;
-  }
-  const changes = stats ? stats.added + " added, " + stats.deleted + " deleted, " +
-    stats.fixes.size + " issues fixed. Biggest CL " + (stats.largest ? "#" + stats.largest.pull.pr + " +" + stats.largest.lines : "none") +
-    ". Biggest cleanup " + (stats.cleanup ? "#" + stats.cleanup.pull.pr + " −" + stats.cleanup.lines : "none") +
-    ". Reviewers: " + reviewers.map(([user, count]) => user + " " + count).join(", ") : "";
-  canvas.setAttribute("aria-label", "@" + selected.login + ", " + selected.pulls.length + " merged PRs. " +
-    "Merge rank #" + selected.rank + " of " + authors.size + ". " +
-    (stats ? reviewLabel(stats.given) + " given, " + reviewLabel(stats.received) + " received. " : "") +
-    changes + ". " + months.map((month, i) => month + " " + selected.months[i]).join(", "));
+  drawPoster(canvas, selected, tall, sheet, cover);
 }
 
 $("enlarge").onclick = () => {
@@ -630,7 +615,7 @@ function makeScenes(author) {
       const repeat = !addition && record && largest?.pull.pr === record.pull.pr;
       return {
         artIndex: addition ? 4 : 5,
-        label: addition ? "Your biggest CL" : "Your biggest cleanup",
+        label: addition ? "Your biggest PR" : "Your biggest cleanup",
         title: record ? number.format(record.lines) + (record.lines === 1 ? " line " : " lines ") + direction
           : "No lines " + direction,
         description: record ? (repeat ? "The same PR, #" : "#") + record.pull.pr + " · " + clean(record.pull.title)
